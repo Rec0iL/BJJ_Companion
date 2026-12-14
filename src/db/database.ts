@@ -57,6 +57,34 @@ export async function initializeDatabase(): Promise<{
       await setMeta('deletedDefaultNodeIds', []);
       await setMeta('deletedDefaultEdgeIds', []);
     });
+  } else {
+    // Non-destructive backfill of default tutorial videos when upgrading from v1 -> v2
+    const storedVersionBefore = await getMeta<number>('datasetVersion', 1);
+    if (storedVersionBefore < CURRENT_DATASET_VERSION) {
+      const defaults = buildDefaultDataset();
+      const defaultVideosById = new Map(defaults.nodes.map((n) => [n.id, n.videos]));
+      await db.transaction('rw', db.nodes, db.meta, async () => {
+        const existingNodes = await db.nodes.toArray();
+        const updates: BjjNode[] = [];
+        for (const node of existingNodes) {
+          const defVids = defaultVideosById.get(node.id);
+          if (!defVids || defVids.length === 0) continue;
+          const existingUrls = new Set(node.videos.map((v) => v.url));
+          const missing = defVids.filter((v) => !existingUrls.has(v.url));
+          if (missing.length > 0) {
+            updates.push({
+              ...node,
+              videos: [...node.videos, ...missing],
+              datasetVersion: CURRENT_DATASET_VERSION,
+            });
+          }
+        }
+        if (updates.length > 0) {
+          await db.nodes.bulkPut(updates);
+        }
+        await setMeta('datasetVersion', CURRENT_DATASET_VERSION);
+      });
+    }
   }
 
   const [nodes, edges, customTypes, storedVersion] = await Promise.all([
@@ -188,8 +216,21 @@ export async function mergeDefaultDataset(includeDeleted = false): Promise<{
       finalNodeIds.has(e.target),
   );
 
+  const defaultVideosById = new Map(defaults.nodes.map((n) => [n.id, n.videos]));
+  const videoBackfills: BjjNode[] = [];
+  for (const node of existingNodes) {
+    const defVids = defaultVideosById.get(node.id);
+    if (!defVids || defVids.length === 0) continue;
+    const existingUrls = new Set(node.videos.map((v) => v.url));
+    const missing = defVids.filter((v) => !existingUrls.has(v.url));
+    if (missing.length > 0) {
+      videoBackfills.push({ ...node, videos: [...node.videos, ...missing] });
+    }
+  }
+
   await db.transaction('rw', db.nodes, db.edges, db.meta, async () => {
     if (nodesToAdd.length > 0) await db.nodes.bulkPut(nodesToAdd);
+    if (videoBackfills.length > 0) await db.nodes.bulkPut(videoBackfills);
     if (edgesToAdd.length > 0) await db.edges.bulkPut(edgesToAdd);
     if (includeDeleted) {
       await setMeta('deletedDefaultNodeIds', []);

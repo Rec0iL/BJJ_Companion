@@ -1,6 +1,6 @@
 import { BeltLevel, LinkType, NodeTypeConfig, Perspective, Proficiency } from '../types/graph';
 
-export const CURRENT_DATASET_VERSION = 1;
+export const CURRENT_DATASET_VERSION = 2;
 
 export const BUILTIN_NODE_TYPES: NodeTypeConfig[] = [
   {

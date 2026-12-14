@@ -3,6 +3,7 @@ import { BjjEdge, BjjNode } from '../../types/graph';
 import { SEED_EDGE_TUPLES } from './edges';
 import { POSITION_AND_GUARD_NODES } from './nodesPositionsAndGuards';
 import { TECHNIQUE_NODES } from './nodesTechniques';
+import { DEFAULT_NODE_VIDEOS } from './videos';
 
 const BASE_TIMESTAMP = 1765710000000;
 
@@ -21,7 +22,7 @@ export function buildDefaultDataset(): { nodes: BjjNode[]; edges: BjjEdge[] } {
     notes: '',
     cues: n.cues,
     mistakes: n.mistakes,
-    videos: [],
+    videos: (DEFAULT_NODE_VIDEOS[n.id] ?? []).map((v) => ({ ...v })),
     tags: n.tags,
     proficiency: 'unseen',
     isDefault: true,
