@@ -24,7 +24,15 @@ export function DrillModal({
   onUpdateNode,
   onClose,
 }: DrillModalProps) {
-  const { t, getNodeDisplayName, getLinkShortLabel, getProficiencyLabel } = useI18n();
+  const {
+    t,
+    getNodeDisplayName,
+    getNodeCues,
+    getEdgeLabel,
+    getEdgeCondition,
+    getLinkShortLabel,
+    getProficiencyLabel,
+  } = useI18n();
 
   const [aGameOnly, setAGameOnly] = useState(false);
   const [statesOnly, setStatesOnly] = useState(true);
@@ -56,10 +64,15 @@ export function DrillModal({
   const cfg = currentNode ? typeMap.get(currentNode.type) : undefined;
   const currentName = currentNode ? getNodeDisplayName(currentNode) : '';
 
+  const localizedReaction =
+    prompt?.challengeType === 'reaction' && prompt.targetEdges[0]
+      ? getEdgeCondition(prompt.targetEdges[0].edge) ?? prompt.reactionCondition
+      : prompt?.reactionCondition;
+
   const scenarioText =
     prompt && currentNode
-      ? prompt.challengeType === 'reaction' && prompt.reactionCondition
-        ? t.drill.scenarioReaction(currentName, prompt.reactionCondition)
+      ? prompt.challengeType === 'reaction' && localizedReaction
+        ? t.drill.scenarioReaction(currentName, localizedReaction)
         : t.drill.scenarioAllOptions(currentName, Math.min(3, prompt.targetEdges.length))
       : '';
 
@@ -144,10 +157,10 @@ export function DrillModal({
 
                 <h3 className="text-lg font-bold text-[#EDEBE6]">{currentName}</h3>
 
-                {prompt.reactionCondition && (
+                {localizedReaction && (
                   <div className="px-3 py-2 rounded-xl bg-[#24171A] border border-[#E05A5A]/40 text-xs text-[#F3B0B0]">
                     {t.drill.opponentReaction}{' '}
-                    <span className="font-semibold text-white">{prompt.reactionCondition}</span>
+                    <span className="font-semibold text-white">{localizedReaction}</span>
                   </div>
                 )}
 
@@ -194,9 +207,9 @@ export function DrillModal({
                                   {getNodeDisplayName(targetNode)}
                                 </span>
                               </div>
-                              {edge.condition && (
+                              {getEdgeCondition(edge) && (
                                 <p className="text-[11px] text-[#7E8899] mt-0.5 pl-3.5">
-                                  {edge.label}: {edge.condition}
+                                  {getEdgeLabel(edge)}: {getEdgeCondition(edge)}
                                 </p>
                               )}
                             </div>
@@ -213,13 +226,13 @@ export function DrillModal({
                     </div>
                   </div>
 
-                  {currentNode.cues.length > 0 && (
+                  {getNodeCues(currentNode).length > 0 && (
                     <div className="p-3 rounded-xl bg-[#0D1117] border border-[#222A36]">
                       <h4 className="text-[11px] uppercase tracking-wider text-[#4EA874] mb-1">
                         {t.drill.positionCues}
                       </h4>
                       <ul className="space-y-1">
-                        {currentNode.cues.map((c, i) => (
+                        {getNodeCues(currentNode).map((c, i) => (
                           <li key={i} className="text-xs text-[#C6CDD7]">
                             ▪ {c}
                           </li>

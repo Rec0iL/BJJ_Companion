@@ -30,6 +30,7 @@ export function PathFinderSheet({
     getNodeDisplayName,
     getNodeSearchAliases,
     getNodeDescription,
+    getEdgeLabel,
     getTypeShortLabel,
   } = useI18n();
 
@@ -295,9 +296,10 @@ export function PathFinderSheet({
                     </div>
                     {stepIndex < currentRoute.edgeIds.length && (
                       <div className="text-[10px] text-[#8B95A5] truncate">
-                        {t.pathFinder.nextAction(
-                          edgeMap.get(currentRoute.edgeIds[stepIndex])?.label ?? '',
-                        )}
+                        {(() => {
+                          const stepEdge = edgeMap.get(currentRoute.edgeIds[stepIndex]);
+                          return t.pathFinder.nextAction(stepEdge ? getEdgeLabel(stepEdge) : '');
+                        })()}
                       </div>
                     )}
                   </div>

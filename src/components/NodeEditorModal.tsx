@@ -39,6 +39,8 @@ export function NodeEditorModal({
     t,
     getNodeDisplayName,
     getNodeDescription,
+    getNodeCues,
+    getNodeMistakes,
     getTypeShortLabel,
     getLinkShortLabel,
     getProficiencyLabel,
@@ -77,8 +79,8 @@ export function NodeEditorModal({
       setProficiency(editingNode.proficiency);
       setDescription(getNodeDescription(editingNode));
       setNotes(editingNode.notes);
-      setCuesText(editingNode.cues.join('\n'));
-      setMistakesText(editingNode.mistakes.join('\n'));
+      setCuesText(getNodeCues(editingNode).join('\n'));
+      setMistakesText(getNodeMistakes(editingNode).join('\n'));
       setTagsText(editingNode.tags.join(', '));
     } else {
       setName('');

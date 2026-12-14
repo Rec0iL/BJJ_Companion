@@ -72,9 +72,12 @@ export function NodeSheet({
     t,
     getNodeDisplayName,
     getNodeDescription,
+    getNodeCues,
+    getNodeMistakes,
     getNodeDisplayAliases,
+    getEdgeLabel,
+    getEdgeCondition,
     getTypeShortLabel,
-    getLinkShortLabel,
     getProficiencyLabel,
     getPerspectiveMeta,
     getBeltLabel,
@@ -408,12 +411,12 @@ export function NodeSheet({
                                 backgroundColor: 'rgba(255,255,255,0.05)',
                               }}
                             >
-                              {edge.label || getLinkShortLabel(edge.type)}
+                              {getEdgeLabel(edge)}
                             </span>
                           </div>
-                          {edge.condition && (
+                          {getEdgeCondition(edge) && (
                             <p className="text-[11px] text-[#7E8899] mt-0.5 pl-4 truncate">
-                              {t.nodeSheet.triggerPrefix} {edge.condition}
+                              {t.nodeSheet.triggerPrefix} {getEdgeCondition(edge)}
                             </p>
                           )}
                         </button>
@@ -471,9 +474,9 @@ export function NodeSheet({
                               {getNodeDisplayName(src)}
                             </span>
                           </div>
-                          {edge.condition && (
+                          {getEdgeCondition(edge) && (
                             <p className="text-[11px] text-[#7E8899] mt-0.5 pl-4 truncate">
-                              {edge.condition}
+                              {getEdgeCondition(edge)}
                             </p>
                           )}
                         </div>
@@ -481,7 +484,7 @@ export function NodeSheet({
                           className="text-[10px] px-1.5 py-0.5 rounded shrink-0"
                           style={{ color: lMeta.color }}
                         >
-                          {edge.label || getLinkShortLabel(edge.type)}
+                          {getEdgeLabel(edge)}
                         </span>
                       </button>
                     );
@@ -521,13 +524,13 @@ export function NodeSheet({
             </div>
 
             {/* Key Cues */}
-            {node.cues.length > 0 && (
+            {getNodeCues(node).length > 0 && (
               <div>
                 <h4 className="text-[11px] uppercase tracking-wider text-[#4EA874] font-semibold mb-1.5">
                   {t.nodeSheet.keyCues}
                 </h4>
                 <ul className="space-y-1.5">
-                  {node.cues.map((cue, idx) => (
+                  {getNodeCues(node).map((cue, idx) => (
                     <li
                       key={idx}
                       className="text-xs text-[#D5DAE2] flex items-start gap-2 select-text"
@@ -541,13 +544,13 @@ export function NodeSheet({
             )}
 
             {/* Common Mistakes */}
-            {node.mistakes.length > 0 && (
+            {getNodeMistakes(node).length > 0 && (
               <div>
                 <h4 className="text-[11px] uppercase tracking-wider text-[#E06C6C] font-semibold mb-1.5">
                   {t.nodeSheet.commonMistakes}
                 </h4>
                 <ul className="space-y-1.5">
-                  {node.mistakes.map((m, idx) => (
+                  {getNodeMistakes(node).map((m, idx) => (
                     <li
                       key={idx}
                       className="text-xs text-[#C6CDD7] flex items-start gap-2 select-text"
