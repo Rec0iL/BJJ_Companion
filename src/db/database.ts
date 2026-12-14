@@ -1,0 +1,323 @@
+import Dexie, { Table } from 'dexie';
+import { CURRENT_DATASET_VERSION } from '../constants/taxonomy';
+import { buildDefaultDataset } from '../data/bjj';
+import { BjjEdge, BjjNode, ExportBundle, NodeMedia, NodeTypeConfig } from '../types/graph';
+
+interface MetaEntry {
+  key: string;
+  value: unknown;
+}
+
+class MatGraphDatabase extends Dexie {
+  nodes!: Table<BjjNode, string>;
+  edges!: Table<BjjEdge, string>;
+  customTypes!: Table<NodeTypeConfig, string>;
+  media!: Table<NodeMedia, string>;
+  meta!: Table<MetaEntry, string>;
+
+  constructor() {
+    super('MatGraphBjjDB');
+    this.version(1).stores({
+      nodes: 'id, type, modality, proficiency, hidden, isDefault, updatedAt',
+      edges: 'id, source, target, type, modality, isAGame, hidden, isDefault',
+      customTypes: 'id',
+      media: 'id, nodeId, createdAt',
+      meta: 'key',
+    });
+  }
+}
+
+export const db = new MatGraphDatabase();
+
+async function getMeta<T>(key: string, fallback: T): Promise<T> {
+  const row = await db.meta.get(key);
+  return row ? (row.value as T) : fallback;
+}
+
+async function setMeta(key: string, value: unknown): Promise<void> {
+  await db.meta.put({ key, value });
+}
+
+export async function initializeDatabase(): Promise<{
+  nodes: BjjNode[];
+  edges: BjjEdge[];
+  customTypes: NodeTypeConfig[];
+  hasDatasetUpdate: boolean;
+}> {
+  const count = await db.nodes.count();
+  const seededAt = await getMeta<number | null>('seededAt', null);
+
+  if (count === 0 && !seededAt) {
+    const { nodes, edges } = buildDefaultDataset();
+    await db.transaction('rw', db.nodes, db.edges, db.meta, async () => {
+      await db.nodes.bulkPut(nodes);
+      await db.edges.bulkPut(edges);
+      await setMeta('seededAt', Date.now());
+      await setMeta('datasetVersion', CURRENT_DATASET_VERSION);
+      await setMeta('deletedDefaultNodeIds', []);
+      await setMeta('deletedDefaultEdgeIds', []);
+    });
+  }
+
+  const [nodes, edges, customTypes, storedVersion] = await Promise.all([
+    db.nodes.toArray(),
+    db.edges.toArray(),
+    db.customTypes.toArray(),
+    getMeta<number>('datasetVersion', CURRENT_DATASET_VERSION),
+  ]);
+
+  return {
+    nodes,
+    edges,
+    customTypes,
+    hasDatasetUpdate: storedVersion < CURRENT_DATASET_VERSION,
+  };
+}
+
+export async function saveNode(node: BjjNode): Promise<void> {
+  await db.nodes.put({ ...node, updatedAt: Date.now() });
+}
+
+export async function deleteNodePermanently(nodeId: string): Promise<void> {
+  await db.transaction('rw', db.nodes, db.edges, db.media, db.meta, async () => {
+    const existing = await db.nodes.get(nodeId);
+    if (existing?.isDefault) {
+      const deleted = await getMeta<string[]>('deletedDefaultNodeIds', []);
+      if (!deleted.includes(nodeId)) {
+        await setMeta('deletedDefaultNodeIds', [...deleted, nodeId]);
+      }
+    }
+    const connectedEdges = await db.edges
+      .filter((e) => e.source === nodeId || e.target === nodeId)
+      .toArray();
+    const deletedEdges = await getMeta<string[]>('deletedDefaultEdgeIds', []);
+    const newDeletedEdges = [...deletedEdges];
+    for (const e of connectedEdges) {
+      if (e.isDefault && !newDeletedEdges.includes(e.id)) {
+        newDeletedEdges.push(e.id);
+      }
+    }
+    await setMeta('deletedDefaultEdgeIds', newDeletedEdges);
+
+    await db.nodes.delete(nodeId);
+    await db.edges.bulkDelete(connectedEdges.map((e) => e.id));
+    await db.media.where('nodeId').equals(nodeId).delete();
+  });
+}
+
+export async function saveEdge(edge: BjjEdge): Promise<void> {
+  await db.edges.put({ ...edge, updatedAt: Date.now() });
+}
+
+export async function deleteEdgePermanently(edgeId: string): Promise<void> {
+  await db.transaction('rw', db.edges, db.meta, async () => {
+    const existing = await db.edges.get(edgeId);
+    if (existing?.isDefault) {
+      const deleted = await getMeta<string[]>('deletedDefaultEdgeIds', []);
+      if (!deleted.includes(edgeId)) {
+        await setMeta('deletedDefaultEdgeIds', [...deleted, edgeId]);
+      }
+    }
+    await db.edges.delete(edgeId);
+  });
+}
+
+export async function saveCustomType(typeConfig: NodeTypeConfig): Promise<void> {
+  await db.customTypes.put({ ...typeConfig, isCustom: true });
+}
+
+export async function deleteCustomType(typeId: string): Promise<void> {
+  await db.customTypes.delete(typeId);
+}
+
+export async function getNodeMedia(nodeId: string): Promise<NodeMedia[]> {
+  return db.media.where('nodeId').equals(nodeId).sortBy('createdAt');
+}
+
+export async function saveNodeMedia(item: NodeMedia): Promise<void> {
+  await db.media.put(item);
+}
+
+export async function deleteNodeMedia(mediaId: string): Promise<void> {
+  await db.media.delete(mediaId);
+}
+
+export async function restoreHiddenDefaults(): Promise<number> {
+  let count = 0;
+  await db.transaction('rw', db.nodes, db.edges, async () => {
+    const hiddenNodes = await db.nodes.filter((n) => Boolean(n.hidden)).toArray();
+    for (const n of hiddenNodes) {
+      await db.nodes.update(n.id, { hidden: false, updatedAt: Date.now() });
+      count++;
+    }
+    const hiddenEdges = await db.edges.filter((e) => Boolean(e.hidden)).toArray();
+    for (const e of hiddenEdges) {
+      await db.edges.update(e.id, { hidden: false, updatedAt: Date.now() });
+    }
+  });
+  return count;
+}
+
+export async function mergeDefaultDataset(includeDeleted = false): Promise<{
+  addedNodes: number;
+  addedEdges: number;
+}> {
+  const defaults = buildDefaultDataset();
+  const [existingNodes, existingEdges, deletedNodes, deletedEdges] = await Promise.all([
+    db.nodes.toArray(),
+    db.edges.toArray(),
+    getMeta<string[]>('deletedDefaultNodeIds', []),
+    getMeta<string[]>('deletedDefaultEdgeIds', []),
+  ]);
+
+  const existingNodeIds = new Set(existingNodes.map((n) => n.id));
+  const existingEdgeIds = new Set(existingEdges.map((e) => e.id));
+  const deletedNodeSet = new Set(includeDeleted ? [] : deletedNodes);
+  const deletedEdgeSet = new Set(includeDeleted ? [] : deletedEdges);
+
+  const nodesToAdd = defaults.nodes.filter(
+    (n) => !existingNodeIds.has(n.id) && !deletedNodeSet.has(n.id),
+  );
+  const finalNodeIds = new Set([...existingNodeIds, ...nodesToAdd.map((n) => n.id)]);
+
+  const edgesToAdd = defaults.edges.filter(
+    (e) =>
+      !existingEdgeIds.has(e.id) &&
+      !deletedEdgeSet.has(e.id) &&
+      finalNodeIds.has(e.source) &&
+      finalNodeIds.has(e.target),
+  );
+
+  await db.transaction('rw', db.nodes, db.edges, db.meta, async () => {
+    if (nodesToAdd.length > 0) await db.nodes.bulkPut(nodesToAdd);
+    if (edgesToAdd.length > 0) await db.edges.bulkPut(edgesToAdd);
+    if (includeDeleted) {
+      await setMeta('deletedDefaultNodeIds', []);
+      await setMeta('deletedDefaultEdgeIds', []);
+    }
+    await setMeta('datasetVersion', CURRENT_DATASET_VERSION);
+  });
+
+  return { addedNodes: nodesToAdd.length, addedEdges: edgesToAdd.length };
+}
+
+export async function resetEntireDatabase(): Promise<void> {
+  const { nodes, edges } = buildDefaultDataset();
+  await db.transaction('rw', db.nodes, db.edges, db.customTypes, db.media, db.meta, async () => {
+    await db.nodes.clear();
+    await db.edges.clear();
+    await db.customTypes.clear();
+    await db.media.clear();
+    await db.nodes.bulkPut(nodes);
+    await db.edges.bulkPut(edges);
+    await setMeta('seededAt', Date.now());
+    await setMeta('datasetVersion', CURRENT_DATASET_VERSION);
+    await setMeta('deletedDefaultNodeIds', []);
+    await setMeta('deletedDefaultEdgeIds', []);
+  });
+}
+
+export async function createFullBackupBundle(): Promise<ExportBundle> {
+  const [nodes, edges, customTypes, media] = await Promise.all([
+    db.nodes.toArray(),
+    db.edges.toArray(),
+    db.customTypes.toArray(),
+    db.media.toArray(),
+  ]);
+
+  return {
+    schemaVersion: 1,
+    exportType: 'full',
+    name: 'MATGRAPH Full Backup',
+    exportedAt: new Date().toISOString(),
+    datasetVersion: CURRENT_DATASET_VERSION,
+    nodes,
+    edges,
+    customTypes,
+    media,
+  };
+}
+
+export async function createSubgraphBundle(
+  name: string,
+  nodeIds: Set<string>,
+): Promise<ExportBundle> {
+  const [allNodes, allEdges, customTypes, allMedia] = await Promise.all([
+    db.nodes.toArray(),
+    db.edges.toArray(),
+    db.customTypes.toArray(),
+    db.media.toArray(),
+  ]);
+
+  const nodes = allNodes.filter((n) => nodeIds.has(n.id));
+  const edges = allEdges.filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target));
+  const usedCustomTypeIds = new Set(nodes.map((n) => n.type));
+  const filteredTypes = customTypes.filter((t) => usedCustomTypeIds.has(t.id));
+  const media = allMedia.filter((m) => nodeIds.has(m.nodeId));
+
+  return {
+    schemaVersion: 1,
+    exportType: 'subgraph',
+    name,
+    exportedAt: new Date().toISOString(),
+    datasetVersion: CURRENT_DATASET_VERSION,
+    nodes,
+    edges,
+    customTypes: filteredTypes,
+    media,
+  };
+}
+
+export async function importBundle(
+  bundle: ExportBundle,
+  mode: 'merge' | 'replace',
+): Promise<{ importedNodes: number; importedEdges: number }> {
+  if (!bundle || !Array.isArray(bundle.nodes) || !Array.isArray(bundle.edges)) {
+    throw new Error('Invalid MATGRAPH JSON file: missing nodes or edges.');
+  }
+
+  const validNodes = bundle.nodes.filter((n) => n && typeof n.id === 'string' && typeof n.name === 'string');
+  const validNodeIds = new Set(validNodes.map((n) => n.id));
+
+  if (mode === 'replace') {
+    const validEdges = bundle.edges.filter(
+      (e) => e && typeof e.id === 'string' && validNodeIds.has(e.source) && validNodeIds.has(e.target),
+    );
+    await db.transaction('rw', db.nodes, db.edges, db.customTypes, db.media, db.meta, async () => {
+      await db.nodes.clear();
+      await db.edges.clear();
+      await db.customTypes.clear();
+      await db.media.clear();
+      await db.nodes.bulkPut(validNodes);
+      await db.edges.bulkPut(validEdges);
+      if (Array.isArray(bundle.customTypes) && bundle.customTypes.length > 0) {
+        await db.customTypes.bulkPut(bundle.customTypes);
+      }
+      if (Array.isArray(bundle.media) && bundle.media.length > 0) {
+        await db.media.bulkPut(bundle.media);
+      }
+      await setMeta('datasetVersion', bundle.datasetVersion ?? CURRENT_DATASET_VERSION);
+    });
+    return { importedNodes: validNodes.length, importedEdges: validEdges.length };
+  }
+
+  // Merge mode: preserves existing local graph and imports/updates incoming subgraph
+  const existingNodes = await db.nodes.toArray();
+  const combinedIds = new Set([...existingNodes.map((n) => n.id), ...validNodeIds]);
+  const validEdges = bundle.edges.filter(
+    (e) => e && typeof e.id === 'string' && combinedIds.has(e.source) && combinedIds.has(e.target),
+  );
+
+  await db.transaction('rw', db.nodes, db.edges, db.customTypes, db.media, async () => {
+    await db.nodes.bulkPut(validNodes);
+    await db.edges.bulkPut(validEdges);
+    if (Array.isArray(bundle.customTypes) && bundle.customTypes.length > 0) {
+      await db.customTypes.bulkPut(bundle.customTypes);
+    }
+    if (Array.isArray(bundle.media) && bundle.media.length > 0) {
+      await db.media.bulkPut(bundle.media);
+    }
+  });
+
+  return { importedNodes: validNodes.length, importedEdges: validEdges.length };
+}

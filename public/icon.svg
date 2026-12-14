@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#0C0F14"/>
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="#222A36" stroke-width="6"/>
+  <!-- Connecting graph edges -->
+  <g stroke="#3B82F6" stroke-width="8" stroke-linecap="round" opacity="0.65">
+    <line x1="256" y1="130" x2="146" y2="256"/>
+    <line x1="256" y1="130" x2="366" y2="256"/>
+    <line x1="146" y1="256" x2="256" y2="382"/>
+    <line x1="366" y1="256" x2="256" y2="382"/>
+    <line x1="146" y1="256" x2="366" y2="256" stroke="#D4AF37" stroke-dasharray="12 10" opacity="0.9"/>
+  </g>
+  <g stroke="#D64545" stroke-width="8" stroke-linecap="round" opacity="0.8">
+    <line x1="256" y1="256" x2="256" y2="130"/>
+    <line x1="256" y1="256" x2="366" y2="256"/>
+  </g>
+  <!-- Center A-game halo -->
+  <circle cx="256" cy="256" r="46" fill="none" stroke="#D4AF37" stroke-width="5" opacity="0.85"/>
+  <!-- Nodes -->
+  <polygon points="256,96 290,130 256,164 222,130" fill="#D64545"/>
+  <circle cx="146" cy="256" r="28" fill="#3B82F6"/>
+  <circle cx="366" cy="256" r="28" fill="#9353D3"/>
+  <rect x="232" y="358" width="48" height="48" rx="10" fill="#2AA198"/>
+  <circle cx="256" cy="256" r="26" fill="#EDEBE6"/>
+</svg>
