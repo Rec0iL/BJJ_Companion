@@ -38,6 +38,12 @@ export type Proficiency = 'unseen' | 'learning' | 'drilling' | 'sparring' | 'a-g
 
 export type BeltLevel = 'white' | 'blue' | 'purple' | 'brown' | 'black';
 
+export type IbjjfRuleset = 'all' | 'white' | 'blue' | 'purple' | 'brown' | 'black';
+
+export type GraphColorMode = 'type' | 'mastery';
+
+export type ViewMode = '3d' | '2d';
+
 export type LinkType = 'transition' | 'counter' | 'chain' | 'setup' | 'escape';
 
 export interface VideoLink {
@@ -94,10 +100,35 @@ export interface BjjEdge {
   updatedAt: number;
 }
 
+export interface SavedSequence {
+  id: string;
+  name: string;
+  description?: string;
+  modality: Modality;
+  nodeIds: string[];
+  edgeIds: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface MatSession {
+  id: string;
+  date: string; // YYYY-MM-DD
+  modality: 'gi' | 'nogi';
+  title?: string;
+  notes: string;
+  drilledNodeIds: string[];
+  hitNodeIds: string[];
+  caughtNodeIds: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface GraphFilterState {
   modality: 'all' | 'gi' | 'nogi';
   aGameOnly: boolean;
   hideLegLocks: boolean;
+  ruleset: IbjjfRuleset;
   disabledTypes: string[];
   perspective: 'all' | Perspective;
   showHidden: boolean;
@@ -114,6 +145,8 @@ export interface ExportBundle {
   edges: BjjEdge[];
   customTypes: NodeTypeConfig[];
   media?: NodeMedia[];
+  sequences?: SavedSequence[];
+  sessions?: MatSession[];
 }
 
 export interface PathResult {

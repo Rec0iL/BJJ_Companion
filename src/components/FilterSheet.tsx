@@ -1,7 +1,13 @@
-import { Eye, Filter, RotateCcw, X } from 'lucide-react';
-import { LINK_TYPE_META, PERSPECTIVE_META } from '../constants/taxonomy';
+import { Eye, Filter, RotateCcw, Shield, X } from 'lucide-react';
+import { BELT_META, LINK_TYPE_META, PERSPECTIVE_META } from '../constants/taxonomy';
 import { useI18n } from '../i18n/I18nContext';
-import { GraphFilterState, LinkType, NodeTypeConfig, Perspective } from '../types/graph';
+import {
+  GraphFilterState,
+  IbjjfRuleset,
+  LinkType,
+  NodeTypeConfig,
+  Perspective,
+} from '../types/graph';
 
 interface FilterSheetProps {
   open: boolean;
@@ -29,6 +35,7 @@ export function FilterSheet({ open, filters, allTypes, onChange, onClose }: Filt
       modality: 'all',
       aGameOnly: false,
       hideLegLocks: false,
+      ruleset: 'all',
       disabledTypes: [],
       perspective: 'all',
       showHidden: false,
@@ -58,6 +65,42 @@ export function FilterSheet({ open, filters, allTypes, onChange, onClose }: Filt
         </div>
 
         <div className="flex-1 overflow-y-auto tactical-scroll p-4 space-y-4">
+          {/* IBJJF Belt Ruleset Filter */}
+          <div className="p-3 rounded-xl bg-[#0D1117] border border-[#242E3F] space-y-2">
+            <div className="flex items-center gap-1.5">
+              <Shield className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <h3 className="text-[11px] uppercase tracking-wider text-[#EDEBE6] font-semibold">
+                {t.ruleset.title}
+              </h3>
+            </div>
+            <p className="text-[11px] text-[#8B95A5]">{t.ruleset.hint}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {(['all', 'white', 'blue', 'purple', 'brown', 'black'] as IbjjfRuleset[]).map(
+                (rs) => {
+                  const active = filters.ruleset === rs;
+                  const dotColor = rs === 'all' ? '#D4AF37' : BELT_META[rs].color;
+                  return (
+                    <button
+                      key={rs}
+                      onClick={() => onChange({ ...filters, ruleset: rs })}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs border flex items-center gap-1.5 transition ${
+                        active
+                          ? 'bg-[#1D2636] border-[#D4AF37] text-[#EDEBE6] font-semibold'
+                          : 'bg-[#0C0F14] border-[#222A36] text-[#8B95A5]'
+                      }`}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: dotColor }}
+                      />
+                      {t.ruleset[rs]}
+                    </button>
+                  );
+                },
+              )}
+            </div>
+          </div>
+
           {/* Node Type Legend & Toggle */}
           <div>
             <h3 className="text-[11px] uppercase tracking-wider text-[#8B95A5] mb-2">

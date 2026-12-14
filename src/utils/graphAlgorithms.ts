@@ -1,4 +1,5 @@
 import { BjjEdge, BjjNode, GraphFilterState, PathResult } from '../types/graph';
+import { isNodeLegalUnderRuleset } from './ibjjfRules';
 
 export function filterGraph(
   nodes: BjjNode[],
@@ -14,6 +15,7 @@ export function filterGraph(
     }
     if (filters.aGameOnly && node.proficiency !== 'a-game') return false;
     if (filters.hideLegLocks && node.tags.includes('leg-locks')) return false;
+    if (!isNodeLegalUnderRuleset(node, filters.ruleset, filters.modality)) return false;
     if (disabledSet.has(node.type)) return false;
     if (filters.perspective !== 'all' && node.perspective !== filters.perspective) return false;
     return true;

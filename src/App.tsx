@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bookmark,
+  Box,
+  CalendarDays,
   Compass,
   Dices,
   Filter,
+  Flame,
+  GitBranch,
   Info,
   Plus,
   RefreshCw,
   Route,
   Search,
   Settings,
+  Shield,
   ShieldOff,
   Star,
   Tag,
@@ -16,6 +22,7 @@ import {
 } from 'lucide-react';
 import { DrillModal } from './components/DrillModal';
 import { FilterSheet } from './components/FilterSheet';
+import { FocusView2D } from './components/FocusView2D';
 import { Graph3D, Graph3DHandle } from './components/Graph3D';
 import { LegendOverlay } from './components/LegendOverlay';
 import { LinkExistingModal } from './components/LinkExistingModal';
@@ -24,6 +31,8 @@ import { NodeEditorModal } from './components/NodeEditorModal';
 import { NodeSheet } from './components/NodeSheet';
 import { PathFinderSheet } from './components/PathFinderSheet';
 import { SearchModal } from './components/SearchModal';
+import { SequencesModal } from './components/SequencesModal';
+import { SessionLogModal } from './components/SessionLogModal';
 import { SettingsModal } from './components/SettingsModal';
 import { BUILTIN_NODE_TYPES } from './constants/taxonomy';
 import {
@@ -31,7 +40,9 @@ import {
   createSubgraphBundle,
   deleteCustomType,
   deleteEdgePermanently,
+  deleteMatSession,
   deleteNodePermanently,
+  deleteSequence,
   importBundle,
   initializeDatabase,
   mergeDefaultDataset,
@@ -39,7 +50,9 @@ import {
   restoreHiddenDefaults,
   saveCustomType,
   saveEdge,
+  saveMatSession,
   saveNode,
+  saveSequence,
 } from './db/database';
 import { usePwaUpdater } from './hooks/usePwaUpdater';
 import { useI18n } from './i18n/I18nContext';
@@ -47,9 +60,14 @@ import {
   BjjEdge,
   BjjNode,
   ExportBundle,
+  GraphColorMode,
   GraphFilterState,
+  IbjjfRuleset,
+  MatSession,
   NodeTypeConfig,
   PathResult,
+  SavedSequence,
+  ViewMode,
 } from './types/graph';
 import { filterGraph, getNeighborhood } from './utils/graphAlgorithms';
 import { downloadJsonFile, ParsedYouTube, shareOrDownloadJson } from './utils/media';
@@ -58,6 +76,8 @@ interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
+
+const RULESET_ORDER: IbjjfRuleset[] = ['all', 'white', 'blue', 'purple', 'brown', 'black'];
 
 export function App() {
   const { lang, supportedLanguages, cycleLang, t, getNodeDisplayName } = useI18n();
@@ -74,22 +94,29 @@ export function App() {
   const [nodes, setNodes] = useState<BjjNode[]>([]);
   const [edges, setEdges] = useState<BjjEdge[]>([]);
   const [customTypes, setCustomTypes] = useState<NodeTypeConfig[]>([]);
+  const [sequences, setSequences] = useState<SavedSequence[]>([]);
+  const [sessions, setSessions] = useState<MatSession[]>([]);
   const [hasDatasetUpdate, setHasDatasetUpdate] = useState(false);
 
   const [filters, setFilters] = useState<GraphFilterState>({
     modality: 'all',
     aGameOnly: false,
     hideLegLocks: false,
+    ruleset: 'all',
     disabledTypes: [],
     perspective: 'all',
     showHidden: false,
     focusDepth: 1,
   });
 
+  const [viewMode, setViewMode] = useState<ViewMode>('3d');
+  const [colorMode, setColorMode] = useState<GraphColorMode>('type');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(true);
   const [showAllLabels, setShowAllLabels] = useState(false);
   const [highlightedPath, setHighlightedPath] = useState<PathResult | null>(null);
+  const [activeSequenceName, setActiveSequenceName] = useState<string | null>(null);
 
   // Modals & sheets
   const [searchOpen, setSearchOpen] = useState(false);
@@ -97,6 +124,9 @@ export function App() {
   const [legendOpen, setLegendOpen] = useState(false);
   const [pathOpen, setPathOpen] = useState(false);
   const [drillOpen, setDrillOpen] = useState(false);
+  const [sequencesOpen, setSequencesOpen] = useState(false);
+  const [draftSequencePath, setDraftSequencePath] = useState<PathResult | null>(null);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [editorState, setEditorState] = useState<{
@@ -126,6 +156,8 @@ export function App() {
     setNodes(state.nodes);
     setEdges(state.edges);
     setCustomTypes(state.customTypes);
+    setSequences(state.sequences);
+    setSessions(state.sessions);
     setHasDatasetUpdate(state.hasDatasetUpdate);
   }, []);
 
@@ -152,7 +184,12 @@ export function App() {
   );
 
   const selectedNode = useMemo(
-    () => nodes.find((n) => n.id === selectedNodeId) ?? null,
+    () => (sheetOpen && selectedNodeId ? nodes.find((n) => n.id === selectedNodeId) ?? null : null),
+    [nodes, selectedNodeId, sheetOpen],
+  );
+
+  const focusedNode = useMemo(
+    () => (selectedNodeId ? nodes.find((n) => n.id === selectedNodeId) ?? null : null),
     [nodes, selectedNodeId],
   );
 
@@ -162,16 +199,23 @@ export function App() {
     [nodes],
   );
 
-  const handleSelectNode = useCallback((nodeId: string | null) => {
-    setSelectedNodeId(nodeId);
-    if (nodeId) {
-      setFocusMode(true);
-      setPathOpen(false);
-      setLegendOpen(false);
-      setHighlightedPath(null);
-      setTimeout(() => graphRef.current?.focusNode(nodeId, 82), 30);
-    }
-  }, []);
+  const handleSelectNode = useCallback(
+    (nodeId: string | null, openSheetInCurrentView = true) => {
+      setSelectedNodeId(nodeId);
+      if (nodeId) {
+        setFocusMode(true);
+        setPathOpen(false);
+        setLegendOpen(false);
+        setHighlightedPath(null);
+        setActiveSequenceName(null);
+        setSheetOpen(openSheetInCurrentView);
+        setTimeout(() => graphRef.current?.focusNode(nodeId, 82), 30);
+      } else {
+        setSheetOpen(false);
+      }
+    },
+    [],
+  );
 
   const handleSaveNode = async (node: BjjNode, newEdge?: BjjEdge) => {
     await saveNode(node);
@@ -191,11 +235,10 @@ export function App() {
       setEdges((prev) => [...prev, newEdge]);
     }
     setSelectedNodeId(node.id);
+    setSheetOpen(true);
     setFocusMode(true);
     setTimeout(() => graphRef.current?.focusNode(node.id, 84), 80);
-    showToast(
-      newEdge ? t.toast.addedAndLinked(node.name) : t.toast.saved(node.name),
-    );
+    showToast(newEdge ? t.toast.addedAndLinked(node.name) : t.toast.saved(node.name));
   };
 
   const handleUpdateNode = async (node: BjjNode) => {
@@ -209,6 +252,7 @@ export function App() {
     setNodes((prev) => prev.filter((n) => n.id !== nodeId));
     setEdges((prev) => prev.filter((e) => e.source !== nodeId && e.target !== nodeId));
     setSelectedNodeId(null);
+    setSheetOpen(false);
     showToast(t.toast.deleted(target ? getNodeDisplayName(target) : 'node'));
   };
 
@@ -265,17 +309,25 @@ export function App() {
     showToast(t.toast.imported(res.importedNodes, res.importedEdges));
   };
 
-  const handleHighlightPath = (path: PathResult | null) => {
+  const handleHighlightPath = (path: PathResult | null, sequenceLabel: string | null = null) => {
     setHighlightedPath(path);
-    setSelectedNodeId(null);
+    setActiveSequenceName(sequenceLabel);
+    setSheetOpen(false);
     if (path && path.nodeIds.length > 0) {
       setTimeout(() => graphRef.current?.focusPath(path.nodeIds), 50);
     }
   };
 
+  const handleCycleRuleset = () => {
+    const idx = RULESET_ORDER.indexOf(filters.ruleset);
+    const next = RULESET_ORDER[(idx + 1) % RULESET_ORDER.length];
+    setFilters((f) => ({ ...f, ruleset: next }));
+  };
+
   const activeFilterCount =
     filters.disabledTypes.length +
     (filters.perspective !== 'all' ? 1 : 0) +
+    (filters.ruleset !== 'all' ? 1 : 0) +
     (filters.showHidden ? 1 : 0);
 
   if (loading) {
@@ -291,29 +343,61 @@ export function App() {
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#0C0F14]">
-      {/* Full-Viewport 3D Tactical Graph */}
-      <Graph3D
-        ref={graphRef}
-        nodes={visibleNodes}
-        edges={visibleEdges}
-        typeMap={typeMap}
-        selectedNodeId={selectedNodeId}
-        focusMode={focusMode}
-        focusDepth={filters.focusDepth}
-        highlightedPath={highlightedPath}
-        showAllLabels={showAllLabels}
-        getNodeLabel={getNodeDisplayName}
-        onSelectNode={handleSelectNode}
-      />
+      {/* 3D Tactical Graph (kept mounted for instant 3D <-> 2D switching without losing camera) */}
+      <div className={viewMode === '3d' ? 'w-full h-full' : 'hidden'}>
+        <Graph3D
+          ref={graphRef}
+          nodes={visibleNodes}
+          edges={visibleEdges}
+          typeMap={typeMap}
+          selectedNodeId={selectedNodeId}
+          focusMode={focusMode}
+          focusDepth={filters.focusDepth}
+          highlightedPath={highlightedPath}
+          showAllLabels={showAllLabels}
+          colorMode={colorMode}
+          getNodeLabel={getNodeDisplayName}
+          onSelectNode={(id) => handleSelectNode(id, true)}
+        />
+      </div>
+
+      {/* 2D Mat-Side Focus Flowchart View */}
+      {viewMode === '2d' && (
+        <FocusView2D
+          nodes={visibleNodes}
+          edges={visibleEdges}
+          typeMap={typeMap}
+          selectedNodeId={selectedNodeId}
+          highlightedPath={highlightedPath}
+          activeSequenceName={activeSequenceName}
+          onSelectNode={(id) => handleSelectNode(id, false)}
+          onOpenDetails={(id) => {
+            setSelectedNodeId(id);
+            setSheetOpen(true);
+          }}
+          onSwitchTo3D={() => {
+            setViewMode('3d');
+            if (highlightedPath && highlightedPath.nodeIds.length > 0) {
+              setTimeout(() => graphRef.current?.focusPath(highlightedPath.nodeIds), 50);
+            } else if (selectedNodeId) {
+              setTimeout(() => graphRef.current?.focusNode(selectedNodeId, 82), 50);
+            }
+          }}
+          onSaveChain={(path) => {
+            setDraftSequencePath(path);
+            setSequencesOpen(true);
+          }}
+        />
+      )}
 
       {/* TOP FLOATING TACTICAL HUD */}
       <div className="fixed top-0 left-0 right-0 z-20 pointer-events-none safe-top px-3 pt-2 space-y-2">
-        {/* Brand + Search Bar + Language Switch + Settings */}
+        {/* Brand + Search Bar + 3D/2D + Language Switch + Settings */}
         <div className="flex items-center gap-1.5 pointer-events-auto max-w-2xl mx-auto">
-          <div className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-[#131820]/90 backdrop-blur-md border border-[#242D3B] shrink-0">
+          <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-[#131820]/90 backdrop-blur-md border border-[#242D3B] shrink-0">
             <span className="w-2.5 h-2.5 rounded-sm bg-[#D4AF37] rotate-45" />
-            <span className="text-xs font-bold tracking-[0.15em] text-[#EDEBE6]">MATGRAPH</span>
-            <span className="hidden sm:inline text-[10px] text-[#7E8899] font-mono">
+            <span className="text-xs font-bold tracking-[0.14em] text-[#EDEBE6]">MATGRAPH</span>
+            <span className="hidden md:inline text-[10px] text-[#7E8899] font-mono">
               {visibleNodes.length}·{visibleEdges.length}
             </span>
           </div>
@@ -326,15 +410,38 @@ export function App() {
             <span className="truncate">{t.app.searchPlaceholder}</span>
           </button>
 
+          {/* 3D / 2D Mat-Side View Toggle */}
+          <button
+            onClick={() => setViewMode((v) => (v === '3d' ? '2d' : '3d'))}
+            className={`px-2.5 py-2 rounded-xl backdrop-blur-md border text-[11px] font-bold shrink-0 flex items-center gap-1 transition ${
+              viewMode === '2d'
+                ? 'bg-[#17282A]/95 border-[#38B2AC] text-[#5EEAD4]'
+                : 'bg-[#131820]/90 border-[#242D3B] text-[#EDEBE6]'
+            }`}
+            title={t.focus2D.title}
+          >
+            {viewMode === '3d' ? (
+              <>
+                <GitBranch className="w-3.5 h-3.5 text-[#38B2AC]" />
+                <span>{t.app.view2D}</span>
+              </>
+            ) : (
+              <>
+                <Box className="w-3.5 h-3.5 text-[#3B82F6]" />
+                <span>{t.app.view3D}</span>
+              </>
+            )}
+          </button>
+
           {/* Instant Multi-Language Switcher */}
           <button
             onClick={cycleLang}
-            className="px-2.5 py-2 rounded-xl bg-[#131820]/90 backdrop-blur-md border border-[#242D3B] hover:border-[#D4AF37]/70 text-[11px] font-bold tracking-wider shrink-0 flex items-center gap-1 transition"
+            className="px-2 py-2 rounded-xl bg-[#131820]/90 backdrop-blur-md border border-[#242D3B] hover:border-[#D4AF37]/70 text-[11px] font-bold tracking-wider shrink-0 flex items-center gap-0.5 transition"
             aria-label={t.app.languageAria}
             title={t.app.languageAria}
           >
             {supportedLanguages.map((pack, idx) => (
-              <span key={pack.code} className="inline-flex items-center gap-1">
+              <span key={pack.code} className="inline-flex items-center gap-0.5">
                 {idx > 0 && <span className="text-[#3A4557]">/</span>}
                 <span className={lang === pack.code ? 'text-[#D4AF37]' : 'text-[#6B7688]'}>
                   {pack.shortCode}
@@ -374,6 +481,20 @@ export function App() {
             ))}
           </div>
 
+          {/* Mastery Heatmap Quick Toggle */}
+          <button
+            onClick={() => setColorMode((m) => (m === 'type' ? 'mastery' : 'type'))}
+            className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-medium border backdrop-blur-md flex items-center gap-1 transition ${
+              colorMode === 'mastery'
+                ? 'bg-[#2B2514]/95 border-[#D4AF37] text-[#F5C451]'
+                : 'bg-[#131820]/90 border-[#242D3B] text-[#AEB7C4]'
+            }`}
+          >
+            <Flame className="w-3 h-3" />
+            {t.app.heatmap}
+          </button>
+
+          {/* A-Game Only */}
           <button
             onClick={() => setFilters((f) => ({ ...f, aGameOnly: !f.aGameOnly }))}
             className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-medium border backdrop-blur-md flex items-center gap-1 transition ${
@@ -387,6 +508,20 @@ export function App() {
             {aGameCount > 0 ? ` (${aGameCount})` : ''}
           </button>
 
+          {/* IBJJF Belt Ruleset Quick Cycler */}
+          <button
+            onClick={handleCycleRuleset}
+            className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-medium border backdrop-blur-md flex items-center gap-1 transition ${
+              filters.ruleset !== 'all'
+                ? 'bg-[#1B2638]/95 border-[#D4AF37] text-[#F5C451]'
+                : 'bg-[#131820]/90 border-[#242D3B] text-[#AEB7C4]'
+            }`}
+          >
+            <Shield className="w-3 h-3" />
+            {filters.ruleset === 'all' ? t.ruleset.all : t.ruleset[filters.ruleset]}
+          </button>
+
+          {/* No Leg Locks */}
           <button
             onClick={() => setFilters((f) => ({ ...f, hideLegLocks: !f.hideLegLocks }))}
             className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-medium border backdrop-blur-md flex items-center gap-1 transition ${
@@ -399,6 +534,7 @@ export function App() {
             {t.app.noLegLocks}
           </button>
 
+          {/* Full Filters */}
           <button
             onClick={() => setFilterOpen(true)}
             className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-medium border backdrop-blur-md flex items-center gap-1 transition ${
@@ -413,12 +549,12 @@ export function App() {
           </button>
         </div>
 
-        {/* Active Focus Mode Banner */}
-        {selectedNode && focusMode && (
+        {/* Active Focus Mode Banner (3D mode) */}
+        {viewMode === '3d' && focusedNode && focusMode && (
           <div className="flex justify-center pointer-events-auto">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#151D2A]/95 backdrop-blur-md border border-[#3B82F6]/50 text-[11px] text-[#EDEBE6] shadow-lg">
               <span className="text-[#60A5FA] font-semibold">{t.app.focus}</span>
-              <span className="max-w-[140px] truncate">{getNodeDisplayName(selectedNode)}</span>
+              <span className="max-w-[140px] truncate">{getNodeDisplayName(focusedNode)}</span>
               <button
                 onClick={() =>
                   setFilters((f) => ({ ...f, focusDepth: f.focusDepth === 1 ? 2 : 1 }))
@@ -430,11 +566,40 @@ export function App() {
               <button
                 onClick={() => {
                   setFocusMode(false);
+                  setSelectedNodeId(null);
+                  setSheetOpen(false);
                   graphRef.current?.resetCamera();
                 }}
                 className="text-[#8B95A5] hover:text-white flex items-center gap-0.5 pl-1 border-l border-[#2B374B]"
               >
                 <X className="w-3 h-3" /> {t.app.fullMap}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Active Saved Flow Banner in 3D */}
+        {viewMode === '3d' && activeSequenceName && highlightedPath && (
+          <div className="flex justify-center pointer-events-auto">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#241E10]/95 backdrop-blur-md border border-[#D4AF37]/70 text-[11px] text-[#F5C451] shadow-lg">
+              <Bookmark className="w-3 h-3" />
+              <span className="max-w-[180px] truncate font-semibold">
+                {t.sequences.playingBanner(activeSequenceName)}
+              </span>
+              <button
+                onClick={() => setViewMode('2d')}
+                className="px-1.5 py-0.5 rounded bg-[#362D18] text-[10px] text-[#EDEBE6]"
+              >
+                {t.app.view2D}
+              </button>
+              <button
+                onClick={() => {
+                  setHighlightedPath(null);
+                  setActiveSequenceName(null);
+                }}
+                className="text-[#C8BE9C] hover:text-white"
+              >
+                <X className="w-3 h-3" />
               </button>
             </div>
           </div>
@@ -469,12 +634,15 @@ export function App() {
         )}
       </div>
 
-      {/* FLOATING INTERACTIVE 3D NODE LEGEND */}
+      {/* FLOATING INTERACTIVE 3D NODE & HEATMAP LEGEND */}
       {!selectedNode && !pathOpen && (
         <LegendOverlay
           open={legendOpen}
+          nodes={visibleNodes}
           allTypes={allTypes}
           disabledTypes={filters.disabledTypes}
+          colorMode={colorMode}
+          onChangeColorMode={setColorMode}
           onToggleType={(typeId) =>
             setFilters((f) => ({
               ...f,
@@ -489,15 +657,15 @@ export function App() {
 
       {/* BOTTOM FLOATING DOCK & FAB */}
       {!selectedNode && !pathOpen && (
-        <div className="fixed bottom-0 left-0 right-0 z-20 pointer-events-none safe-bottom px-3 pb-3 flex items-end justify-between max-w-2xl mx-auto">
+        <div className="fixed bottom-0 left-0 right-0 z-20 pointer-events-none safe-bottom px-2.5 pb-3 flex items-end justify-between gap-2 max-w-2xl mx-auto">
           {/* Utility Dock */}
-          <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#131820]/92 backdrop-blur-xl border border-[#242D3B] shadow-2xl pointer-events-auto">
+          <div className="flex items-center gap-1 p-1.5 rounded-2xl bg-[#131820]/92 backdrop-blur-xl border border-[#242D3B] shadow-2xl pointer-events-auto overflow-x-auto no-scrollbar">
             <button
               onClick={() => {
-                setSelectedNodeId(null);
+                setSheetOpen(false);
                 setPathOpen(true);
               }}
-              className={`px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${
+              className={`px-2.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1 shrink-0 transition ${
                 highlightedPath
                   ? 'bg-[#2B2514] text-[#F5C451]'
                   : 'text-[#D5DAE2] hover:bg-[#1D2532]'
@@ -508,50 +676,74 @@ export function App() {
             </button>
 
             <button
-              onClick={() => setDrillOpen(true)}
-              className="px-3 py-2 rounded-xl text-xs font-medium text-[#D5DAE2] hover:bg-[#1D2532] flex items-center gap-1.5"
+              onClick={() => {
+                setDraftSequencePath(null);
+                setSequencesOpen(true);
+              }}
+              className="px-2.5 py-2 rounded-xl text-xs font-medium text-[#D5DAE2] hover:bg-[#1D2532] flex items-center gap-1 shrink-0"
             >
-              <Dices className="w-4 h-4 text-[#38B2AC]" />
-              <span>{t.app.drill}</span>
+              <Bookmark className="w-4 h-4 text-[#D4AF37]" />
+              <span>{t.app.sequences}</span>
+            </button>
+
+            <button
+              onClick={() => setSessionsOpen(true)}
+              className="px-2.5 py-2 rounded-xl text-xs font-medium text-[#D5DAE2] hover:bg-[#1D2532] flex items-center gap-1 shrink-0"
+            >
+              <CalendarDays className="w-4 h-4 text-[#38B2AC]" />
+              <span>{t.app.matLog}</span>
+            </button>
+
+            <button
+              onClick={() => setDrillOpen(true)}
+              className="px-2.5 py-2 rounded-xl text-xs font-medium text-[#D5DAE2] hover:bg-[#1D2532] flex items-center gap-1 shrink-0"
+            >
+              <Dices className="w-4 h-4 text-[#A78BFA]" />
+              <span className="hidden sm:inline">{t.app.drill}</span>
             </button>
 
             <button
               onClick={() => setLegendOpen((v) => !v)}
-              className={`px-2.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${
-                legendOpen
-                  ? 'bg-[#1D2636] text-[#EDEBE6]'
-                  : 'text-[#D5DAE2] hover:bg-[#1D2532]'
+              className={`p-2 rounded-xl shrink-0 transition ${
+                legendOpen ? 'bg-[#1D2636] text-[#EDEBE6]' : 'text-[#8B95A5] hover:text-[#EDEBE6]'
               }`}
               title={t.legendCard.title}
               aria-label={t.legendCard.title}
             >
               <Info className="w-4 h-4 text-[#3B82F6]" />
-              <span className="hidden xs:inline sm:inline">{t.app.legend}</span>
             </button>
 
-            <button
-              onClick={() => setShowAllLabels((v) => !v)}
-              className={`p-2 rounded-xl transition ${
-                showAllLabels ? 'bg-[#1D2636] text-[#EDEBE6]' : 'text-[#8B95A5] hover:text-[#EDEBE6]'
-              }`}
-              title={t.app.toggleLabels}
-              aria-label={t.app.toggleLabels}
-            >
-              <Tag className="w-4 h-4" />
-            </button>
+            {viewMode === '3d' && (
+              <>
+                <button
+                  onClick={() => setShowAllLabels((v) => !v)}
+                  className={`p-2 rounded-xl shrink-0 transition ${
+                    showAllLabels
+                      ? 'bg-[#1D2636] text-[#EDEBE6]'
+                      : 'text-[#8B95A5] hover:text-[#EDEBE6]'
+                  }`}
+                  title={t.app.toggleLabels}
+                  aria-label={t.app.toggleLabels}
+                >
+                  <Tag className="w-4 h-4" />
+                </button>
 
-            <button
-              onClick={() => {
-                setHighlightedPath(null);
-                setSelectedNodeId(null);
-                graphRef.current?.resetCamera();
-              }}
-              className="p-2 rounded-xl text-[#8B95A5] hover:text-[#EDEBE6]"
-              title={t.app.resetCamera}
-              aria-label={t.app.resetCamera}
-            >
-              <Compass className="w-4 h-4" />
-            </button>
+                <button
+                  onClick={() => {
+                    setHighlightedPath(null);
+                    setActiveSequenceName(null);
+                    setSelectedNodeId(null);
+                    setSheetOpen(false);
+                    graphRef.current?.resetCamera();
+                  }}
+                  className="p-2 rounded-xl shrink-0 text-[#8B95A5] hover:text-[#EDEBE6]"
+                  title={t.app.resetCamera}
+                  aria-label={t.app.resetCamera}
+                >
+                  <Compass className="w-4 h-4" />
+                </button>
+              </>
+            )}
           </div>
 
           {/* Add Standalone Node FAB */}
@@ -559,7 +751,7 @@ export function App() {
             onClick={() =>
               setEditorState({ open: true, editingNode: null, linkFromNode: null })
             }
-            className="pointer-events-auto w-12 h-12 rounded-2xl bg-[#D4AF37] text-[#0C0F14] shadow-xl shadow-black/50 flex items-center justify-center active:scale-95 transition"
+            className="pointer-events-auto w-12 h-12 rounded-2xl bg-[#D4AF37] text-[#0C0F14] shadow-xl shadow-black/50 flex items-center justify-center shrink-0 active:scale-95 transition"
             aria-label={t.app.addNewNode}
             title={t.app.addNewNode}
           >
@@ -582,9 +774,10 @@ export function App() {
         edges={visibleEdges}
         typeMap={typeMap}
         onClose={() => {
-          setSelectedNodeId(null);
+          setSheetOpen(false);
+          if (viewMode === '3d') setSelectedNodeId(null);
         }}
-        onSelectNode={handleSelectNode}
+        onSelectNode={(id) => handleSelectNode(id, viewMode === '3d')}
         onUpdateNode={handleUpdateNode}
         onToggleEdgeAGame={handleToggleEdgeAGame}
         onDeleteEdge={handleDeleteEdge}
@@ -612,7 +805,12 @@ export function App() {
         edges={visibleEdges}
         typeMap={typeMap}
         activePath={highlightedPath}
-        onHighlightPath={handleHighlightPath}
+        onHighlightPath={(p) => handleHighlightPath(p, null)}
+        onSavePathAsFlow={(p) => {
+          setPathOpen(false);
+          setDraftSequencePath(p);
+          setSequencesOpen(true);
+        }}
         onFocusNode={(nid) => graphRef.current?.focusNode(nid, 78)}
         onClose={() => setPathOpen(false)}
       />
@@ -622,7 +820,7 @@ export function App() {
         open={searchOpen}
         nodes={visibleNodes}
         typeMap={typeMap}
-        onSelect={handleSelectNode}
+        onSelect={(id) => handleSelectNode(id, viewMode === '3d')}
         onClose={() => setSearchOpen(false)}
       />
 
@@ -632,6 +830,54 @@ export function App() {
         allTypes={allTypes}
         onChange={setFilters}
         onClose={() => setFilterOpen(false)}
+      />
+
+      <SequencesModal
+        open={sequencesOpen}
+        sequences={sequences}
+        nodes={visibleNodes}
+        edges={visibleEdges}
+        typeMap={typeMap}
+        draftPath={draftSequencePath}
+        onSaveSequence={async (seq) => {
+          await saveSequence(seq);
+          setSequences((prev) => [seq, ...prev.filter((s) => s.id !== seq.id)]);
+          showToast(t.sequences.savedToast(seq.name));
+        }}
+        onDeleteSequence={async (id) => {
+          await deleteSequence(id);
+          setSequences((prev) => prev.filter((s) => s.id !== id));
+          showToast(t.sequences.deletedToast);
+        }}
+        onPlaySequence={({ name, path }, mode) => {
+          setViewMode(mode);
+          handleHighlightPath(path, name);
+        }}
+        onClose={() => {
+          setSequencesOpen(false);
+          setDraftSequencePath(null);
+        }}
+      />
+
+      <SessionLogModal
+        open={sessionsOpen}
+        sessions={sessions}
+        nodes={nodes}
+        typeMap={typeMap}
+        onSaveSession={async (sess) => {
+          await saveMatSession(sess);
+          setSessions((prev) => [sess, ...prev.filter((s) => s.id !== sess.id)]);
+          showToast(t.sessions.savedToast);
+        }}
+        onDeleteSession={async (id) => {
+          await deleteMatSession(id);
+          setSessions((prev) => prev.filter((s) => s.id !== id));
+          showToast(t.sessions.deletedToast);
+        }}
+        onJumpToNode={(nid) => {
+          handleSelectNode(nid, true);
+        }}
+        onClose={() => setSessionsOpen(false)}
       />
 
       <NodeEditorModal
@@ -659,7 +905,7 @@ export function App() {
         nodes={visibleNodes}
         edges={visibleEdges}
         typeMap={typeMap}
-        onJumpTo3D={handleSelectNode}
+        onJumpTo3D={(id) => handleSelectNode(id, true)}
         onUpdateNode={handleUpdateNode}
         onClose={() => setDrillOpen(false)}
       />
@@ -703,7 +949,9 @@ export function App() {
         onResetAll={async () => {
           await resetEntireDatabase();
           setSelectedNodeId(null);
+          setSheetOpen(false);
           setHighlightedPath(null);
+          setActiveSequenceName(null);
           await reloadFromDb();
           showToast(t.toast.resetDone);
         }}

@@ -1,7 +1,15 @@
 import Dexie, { Table } from 'dexie';
 import { CURRENT_DATASET_VERSION } from '../constants/taxonomy';
 import { buildDefaultDataset } from '../data/bjj';
-import { BjjEdge, BjjNode, ExportBundle, NodeMedia, NodeTypeConfig } from '../types/graph';
+import {
+  BjjEdge,
+  BjjNode,
+  ExportBundle,
+  MatSession,
+  NodeMedia,
+  NodeTypeConfig,
+  SavedSequence,
+} from '../types/graph';
 
 interface MetaEntry {
   key: string;
@@ -14,6 +22,8 @@ class MatGraphDatabase extends Dexie {
   customTypes!: Table<NodeTypeConfig, string>;
   media!: Table<NodeMedia, string>;
   meta!: Table<MetaEntry, string>;
+  sequences!: Table<SavedSequence, string>;
+  sessions!: Table<MatSession, string>;
 
   constructor() {
     super('MatGraphBjjDB');
@@ -23,6 +33,15 @@ class MatGraphDatabase extends Dexie {
       customTypes: 'id',
       media: 'id, nodeId, createdAt',
       meta: 'key',
+    });
+    this.version(2).stores({
+      nodes: 'id, type, modality, proficiency, hidden, isDefault, updatedAt',
+      edges: 'id, source, target, type, modality, isAGame, hidden, isDefault',
+      customTypes: 'id',
+      media: 'id, nodeId, createdAt',
+      meta: 'key',
+      sequences: 'id, modality, updatedAt',
+      sessions: 'id, date, modality, createdAt',
     });
   }
 }
@@ -42,6 +61,8 @@ export async function initializeDatabase(): Promise<{
   nodes: BjjNode[];
   edges: BjjEdge[];
   customTypes: NodeTypeConfig[];
+  sequences: SavedSequence[];
+  sessions: MatSession[];
   hasDatasetUpdate: boolean;
 }> {
   const count = await db.nodes.count();
@@ -87,10 +108,12 @@ export async function initializeDatabase(): Promise<{
     }
   }
 
-  const [nodes, edges, customTypes, storedVersion] = await Promise.all([
+  const [nodes, edges, customTypes, sequences, sessions, storedVersion] = await Promise.all([
     db.nodes.toArray(),
     db.edges.toArray(),
     db.customTypes.toArray(),
+    db.sequences.orderBy('updatedAt').reverse().toArray(),
+    db.sessions.orderBy('date').reverse().toArray(),
     getMeta<number>('datasetVersion', CURRENT_DATASET_VERSION),
   ]);
 
@@ -98,6 +121,8 @@ export async function initializeDatabase(): Promise<{
     nodes,
     edges,
     customTypes,
+    sequences,
+    sessions,
     hasDatasetUpdate: storedVersion < CURRENT_DATASET_VERSION,
   };
 }
@@ -168,6 +193,22 @@ export async function saveNodeMedia(item: NodeMedia): Promise<void> {
 
 export async function deleteNodeMedia(mediaId: string): Promise<void> {
   await db.media.delete(mediaId);
+}
+
+export async function saveSequence(seq: SavedSequence): Promise<void> {
+  await db.sequences.put({ ...seq, updatedAt: Date.now() });
+}
+
+export async function deleteSequence(id: string): Promise<void> {
+  await db.sequences.delete(id);
+}
+
+export async function saveMatSession(session: MatSession): Promise<void> {
+  await db.sessions.put({ ...session, updatedAt: Date.now() });
+}
+
+export async function deleteMatSession(id: string): Promise<void> {
+  await db.sessions.delete(id);
 }
 
 export async function restoreHiddenDefaults(): Promise<number> {
@@ -259,15 +300,17 @@ export async function resetEntireDatabase(): Promise<void> {
 }
 
 export async function createFullBackupBundle(): Promise<ExportBundle> {
-  const [nodes, edges, customTypes, media] = await Promise.all([
+  const [nodes, edges, customTypes, media, sequences, sessions] = await Promise.all([
     db.nodes.toArray(),
     db.edges.toArray(),
     db.customTypes.toArray(),
     db.media.toArray(),
+    db.sequences.toArray(),
+    db.sessions.toArray(),
   ]);
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     exportType: 'full',
     name: 'MATGRAPH Full Backup',
     exportedAt: new Date().toISOString(),
@@ -276,6 +319,8 @@ export async function createFullBackupBundle(): Promise<ExportBundle> {
     edges,
     customTypes,
     media,
+    sequences,
+    sessions,
   };
 }
 
@@ -324,21 +369,33 @@ export async function importBundle(
     const validEdges = bundle.edges.filter(
       (e) => e && typeof e.id === 'string' && validNodeIds.has(e.source) && validNodeIds.has(e.target),
     );
-    await db.transaction('rw', db.nodes, db.edges, db.customTypes, db.media, db.meta, async () => {
-      await db.nodes.clear();
-      await db.edges.clear();
-      await db.customTypes.clear();
-      await db.media.clear();
-      await db.nodes.bulkPut(validNodes);
-      await db.edges.bulkPut(validEdges);
-      if (Array.isArray(bundle.customTypes) && bundle.customTypes.length > 0) {
-        await db.customTypes.bulkPut(bundle.customTypes);
-      }
-      if (Array.isArray(bundle.media) && bundle.media.length > 0) {
-        await db.media.bulkPut(bundle.media);
-      }
-      await setMeta('datasetVersion', bundle.datasetVersion ?? CURRENT_DATASET_VERSION);
-    });
+    await db.transaction(
+      'rw',
+      [db.nodes, db.edges, db.customTypes, db.media, db.sequences, db.sessions, db.meta],
+      async () => {
+        await db.nodes.clear();
+        await db.edges.clear();
+        await db.customTypes.clear();
+        await db.media.clear();
+        await db.sequences.clear();
+        await db.sessions.clear();
+        await db.nodes.bulkPut(validNodes);
+        await db.edges.bulkPut(validEdges);
+        if (Array.isArray(bundle.customTypes) && bundle.customTypes.length > 0) {
+          await db.customTypes.bulkPut(bundle.customTypes);
+        }
+        if (Array.isArray(bundle.media) && bundle.media.length > 0) {
+          await db.media.bulkPut(bundle.media);
+        }
+        if (Array.isArray(bundle.sequences) && bundle.sequences.length > 0) {
+          await db.sequences.bulkPut(bundle.sequences);
+        }
+        if (Array.isArray(bundle.sessions) && bundle.sessions.length > 0) {
+          await db.sessions.bulkPut(bundle.sessions);
+        }
+        await setMeta('datasetVersion', bundle.datasetVersion ?? CURRENT_DATASET_VERSION);
+      },
+    );
     return { importedNodes: validNodes.length, importedEdges: validEdges.length };
   }
 
@@ -349,16 +406,26 @@ export async function importBundle(
     (e) => e && typeof e.id === 'string' && combinedIds.has(e.source) && combinedIds.has(e.target),
   );
 
-  await db.transaction('rw', db.nodes, db.edges, db.customTypes, db.media, async () => {
-    await db.nodes.bulkPut(validNodes);
-    await db.edges.bulkPut(validEdges);
-    if (Array.isArray(bundle.customTypes) && bundle.customTypes.length > 0) {
-      await db.customTypes.bulkPut(bundle.customTypes);
-    }
-    if (Array.isArray(bundle.media) && bundle.media.length > 0) {
-      await db.media.bulkPut(bundle.media);
-    }
-  });
+  await db.transaction(
+    'rw',
+    [db.nodes, db.edges, db.customTypes, db.media, db.sequences, db.sessions],
+    async () => {
+      await db.nodes.bulkPut(validNodes);
+      await db.edges.bulkPut(validEdges);
+      if (Array.isArray(bundle.customTypes) && bundle.customTypes.length > 0) {
+        await db.customTypes.bulkPut(bundle.customTypes);
+      }
+      if (Array.isArray(bundle.media) && bundle.media.length > 0) {
+        await db.media.bulkPut(bundle.media);
+      }
+      if (Array.isArray(bundle.sequences) && bundle.sequences.length > 0) {
+        await db.sequences.bulkPut(bundle.sequences);
+      }
+      if (Array.isArray(bundle.sessions) && bundle.sessions.length > 0) {
+        await db.sessions.bulkPut(bundle.sessions);
+      }
+    },
+  );
 
   return { importedNodes: validNodes.length, importedEdges: validEdges.length };
 }

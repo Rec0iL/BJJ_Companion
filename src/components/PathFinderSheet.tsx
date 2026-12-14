@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, Compass, Route, Search, X } from 'lucide-react';
+import { ArrowRight, BookmarkPlus, ChevronLeft, ChevronRight, Compass, Route, Search, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { BjjEdge, BjjNode, NodeTypeConfig, PathResult } from '../types/graph';
 import { findDirectedPaths, searchNodes } from '../utils/graphAlgorithms';
@@ -11,6 +11,7 @@ interface PathFinderSheetProps {
   typeMap: Map<string, NodeTypeConfig>;
   activePath: PathResult | null;
   onHighlightPath: (path: PathResult | null) => void;
+  onSavePathAsFlow: (path: PathResult) => void;
   onFocusNode: (nodeId: string) => void;
   onClose: () => void;
 }
@@ -22,6 +23,7 @@ export function PathFinderSheet({
   typeMap,
   activePath,
   onHighlightPath,
+  onSavePathAsFlow,
   onFocusNode,
   onClose,
 }: PathFinderSheetProps) {
@@ -236,12 +238,20 @@ export function PathFinderSheet({
                 ))}
               </div>
               {currentRoute && (
-                <button
-                  onClick={() => onHighlightPath(currentRoute)}
-                  className="text-[11px] font-semibold text-[#F5C451] flex items-center gap-1"
-                >
-                  <Compass className="w-3.5 h-3.5" /> {t.pathFinder.lightUp3D}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => onSavePathAsFlow(currentRoute)}
+                    className="text-[11px] font-semibold text-[#38B2AC] flex items-center gap-1"
+                  >
+                    <BookmarkPlus className="w-3.5 h-3.5" /> {t.sequences.saveFromRoute}
+                  </button>
+                  <button
+                    onClick={() => onHighlightPath(currentRoute)}
+                    className="text-[11px] font-semibold text-[#F5C451] flex items-center gap-1"
+                  >
+                    <Compass className="w-3.5 h-3.5" /> {t.pathFinder.lightUp3D}
+                  </button>
+                </div>
               )}
             </div>
 

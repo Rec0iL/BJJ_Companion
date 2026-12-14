@@ -12,8 +12,8 @@ import {
   SimLink,
   SimNode,
 } from 'd3-force-3d';
-import { LINK_TYPE_META } from '../constants/taxonomy';
-import { BjjEdge, BjjNode, NodeShape, NodeTypeConfig, PathResult } from '../types/graph';
+import { LINK_TYPE_META, PROFICIENCY_META } from '../constants/taxonomy';
+import { BjjEdge, BjjNode, GraphColorMode, NodeShape, NodeTypeConfig, PathResult } from '../types/graph';
 import { getNeighborhood } from '../utils/graphAlgorithms';
 
 export interface Graph3DHandle {
@@ -31,6 +31,7 @@ interface Graph3DProps {
   focusDepth: 1 | 2;
   highlightedPath: PathResult | null;
   showAllLabels: boolean;
+  colorMode: GraphColorMode;
   getNodeLabel: (node: BjjNode) => string;
   onSelectNode: (nodeId: string | null) => void;
 }
@@ -147,6 +148,7 @@ export const Graph3D = forwardRef<Graph3DHandle, Graph3DProps>(function Graph3D(
     focusDepth,
     highlightedPath,
     showAllLabels,
+    colorMode,
     getNodeLabel,
     onSelectNode,
   },
@@ -721,7 +723,12 @@ export const Graph3D = forwardRef<Graph3DHandle, Graph3DProps>(function Graph3D(
       if (!mesh) continue;
       const mat = mesh.material as THREE.MeshStandardMaterial;
       const baseScale = (mesh.userData.baseScale as number) || 1;
-      const baseColor = (mesh.userData.baseColor as string) || '#94A3B8';
+      const typeColor = (mesh.userData.baseColor as string) || '#94A3B8';
+      const masteryColor =
+        ln.data.proficiency === 'unseen'
+          ? '#384152'
+          : PROFICIENCY_META[ln.data.proficiency]?.color ?? '#64748B';
+      const activeColor = colorMode === 'mastery' ? masteryColor : typeColor;
 
       const isSelected = ln.id === selectedNodeId;
       const isInPath = pathNodeIds.has(ln.id);
@@ -730,22 +737,36 @@ export const Graph3D = forwardRef<Graph3DHandle, Graph3DProps>(function Graph3D(
       if (isInPath) {
         mat.color.copy(PATH_COLOR);
         mat.emissive.set('#6E5111');
+        mat.emissiveIntensity = 1;
         mat.opacity = 1;
         mesh.scale.setScalar(baseScale * (isSelected ? 1.42 : 1.25));
       } else if (isSelected) {
-        mat.color.set(baseColor);
-        mat.emissive.set(baseColor);
+        mat.color.set(activeColor);
+        mat.emissive.set(activeColor);
         mat.emissiveIntensity = 0.35;
         mat.opacity = 1;
         mesh.scale.setScalar(baseScale * 1.42);
       } else if (isFocused) {
-        mat.color.set(baseColor);
-        mat.emissive.set('#000000');
-        mat.emissiveIntensity = 0;
-        mat.opacity = ln.data.hidden ? 0.42 : 0.96;
-        mesh.scale.setScalar(baseScale);
+        mat.color.set(activeColor);
+        if (colorMode === 'mastery' && ln.data.proficiency !== 'unseen') {
+          mat.emissive.set(activeColor);
+          mat.emissiveIntensity = ln.data.proficiency === 'a-game' ? 0.32 : 0.16;
+        } else {
+          mat.emissive.set('#000000');
+          mat.emissiveIntensity = 0;
+        }
+        mat.opacity = ln.data.hidden
+          ? 0.42
+          : colorMode === 'mastery' && ln.data.proficiency === 'unseen'
+            ? 0.52
+            : 0.96;
+        mesh.scale.setScalar(
+          colorMode === 'mastery' && ln.data.proficiency === 'a-game'
+            ? baseScale * 1.12
+            : baseScale,
+        );
       } else {
-        mat.color.set(baseColor);
+        mat.color.set(activeColor);
         mat.emissive.set('#000000');
         mat.emissiveIntensity = 0;
         mat.opacity = 0.11;
@@ -838,13 +859,21 @@ export const Graph3D = forwardRef<Graph3DHandle, Graph3DProps>(function Graph3D(
       const mesh = ctx.meshById.get(ln.id);
       if (!mesh) continue;
       const cfg = typeMap.get(ln.data.type);
-      const accent = isPath ? '#F5C451' : cfg?.color ?? '#E5E2D9';
+      const masteryAccent =
+        ln.data.proficiency === 'unseen'
+          ? '#64748B'
+          : PROFICIENCY_META[ln.data.proficiency]?.color ?? '#94A3B8';
+      const accent = isPath
+        ? '#F5C451'
+        : colorMode === 'mastery'
+          ? masteryAccent
+          : cfg?.color ?? '#E5E2D9';
       const sprite = createLabelSprite(getNodeLabel(ln.data), accent, isSelected || isPath);
       const scale = (mesh.userData.baseScale as number) || 1;
       sprite.position.set(mesh.position.x, mesh.position.y + 5.6 * scale, mesh.position.z);
       ctx.labelGroup.add(sprite);
     }
-  }, [highlightState, selectedNodeId, focusMode, showAllLabels, edges, typeMap, getNodeLabel]);
+  }, [highlightState, selectedNodeId, focusMode, showAllLabels, colorMode, edges, typeMap, getNodeLabel]);
 
   return (
     <div

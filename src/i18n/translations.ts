@@ -24,6 +24,77 @@ export interface Translations {
     settingsAria: string;
     languageAria: string;
     legend: string;
+    heatmap: string;
+    byType: string;
+    sequences: string;
+    matLog: string;
+    view2D: string;
+    view3D: string;
+    ibjjfPill: string;
+  };
+  ruleset: {
+    title: string;
+    hint: string;
+    all: string;
+    white: string;
+    blue: string;
+    purple: string;
+    brown: string;
+    black: string;
+  };
+  sequences: {
+    title: string;
+    subtitle: string;
+    newBtn: string;
+    empty: string;
+    templatesTitle: string;
+    play3D: string;
+    play2D: string;
+    deleteBtn: string;
+    saveFromRoute: string;
+    namePlaceholder: string;
+    descPlaceholder: string;
+    stepsLabel: string;
+    addStepPlaceholder: string;
+    saveBtn: string;
+    cancel: string;
+    savedToast: (name: string) => string;
+    deletedToast: string;
+    stepCount: (count: number) => string;
+    playingBanner: (name: string) => string;
+  };
+  sessions: {
+    title: string;
+    subtitle: string;
+    logNewBtn: string;
+    empty: string;
+    dateLabel: string;
+    titlePlaceholder: string;
+    notesPlaceholder: string;
+    drilledLabel: string;
+    hitLabel: string;
+    caughtLabel: string;
+    addMovePlaceholder: string;
+    saveSessionBtn: string;
+    cancel: string;
+    viewEscapes: string;
+    jumpToNode: string;
+    recentWeakSpots: string;
+    savedToast: string;
+    deletedToast: string;
+    totalSessions: (count: number) => string;
+  };
+  focus2D: {
+    title: string;
+    backTo3D: string;
+    pickNodeHint: string;
+    incomingHeader: (count: number) => string;
+    outgoingHeader: (count: number) => string;
+    openDetails: string;
+    activeChainTitle: (steps: number) => string;
+    noIncoming: string;
+    noOutgoing: string;
+    saveChain: string;
   };
   update: {
     readyTitle: string;
@@ -38,11 +109,15 @@ export interface Translations {
   };
   legendCard: {
     title: string;
+    heatmapTitle: string;
     subtitle: string;
+    heatmapSubtitle: string;
     aGameRingTitle: string;
     aGameRingDesc: string;
     linksTitle: string;
     tapToToggle: string;
+    colorByType: string;
+    colorByMastery: string;
   };
   toast: {
     addedAndLinked: (name: string) => string;
@@ -297,6 +372,77 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       settingsAria: 'Settings and backup',
       languageAria: 'Switch language',
       legend: 'Legend',
+      heatmap: 'Heatmap',
+      byType: 'By Type',
+      sequences: 'Flows',
+      matLog: 'Log',
+      view2D: '2D',
+      view3D: '3D',
+      ibjjfPill: 'Rules:',
+    },
+    ruleset: {
+      title: 'IBJJF Belt Ruleset Filter',
+      hint: 'Hides techniques illegal at the selected IBJJF adult competition belt.',
+      all: 'All / Sub-Only',
+      white: 'IBJJF White',
+      blue: 'IBJJF Blue',
+      purple: 'IBJJF Purple',
+      brown: 'IBJJF Brown',
+      black: 'IBJJF Black',
+    },
+    sequences: {
+      title: 'Saved Gameplans & Flows',
+      subtitle: 'Store your competition chains and play them step-by-step in 3D or 2D.',
+      newBtn: 'New Flow',
+      empty: 'No saved flows yet. Build one below or save directly from the Route Finder!',
+      templatesTitle: 'Starter Templates (Tap to Play or Clone)',
+      play3D: 'Play 3D',
+      play2D: 'View 2D',
+      deleteBtn: 'Delete',
+      saveFromRoute: 'Save Flow',
+      namePlaceholder: 'Flow name (e.g., My Comp Half Guard A-Game)',
+      descPlaceholder: 'Short tactical note (optional)',
+      stepsLabel: 'Sequence Steps (in order)',
+      addStepPlaceholder: 'Search node to append to sequence...',
+      saveBtn: 'Save Gameplan',
+      cancel: 'Cancel',
+      savedToast: (name) => `Saved flow "${name}"`,
+      deletedToast: 'Gameplan removed',
+      stepCount: (count) => `${count} steps`,
+      playingBanner: (name) => `Flow: ${name}`,
+    },
+    sessions: {
+      title: 'Mat Session Log',
+      subtitle: 'Log class & sparring rounds to track what you drilled, hit, or got caught in.',
+      logNewBtn: 'Log Session',
+      empty: 'No mat sessions logged yet. Record your next class or open mat!',
+      dateLabel: 'Date',
+      titlePlaceholder: 'Session title (e.g., Tuesday No-Gi Open Mat)',
+      notesPlaceholder: 'Key takeaways, coach tips, cardio/pacing notes...',
+      drilledLabel: 'Drilled in Class',
+      hitLabel: 'Hit in Sparring',
+      caughtLabel: 'Got Caught / Stuck In',
+      addMovePlaceholder: 'Search move or position to tag...',
+      saveSessionBtn: 'Save Session',
+      cancel: 'Cancel',
+      viewEscapes: 'Escapes →',
+      jumpToNode: 'Open',
+      recentWeakSpots: 'Recent Trouble Spots (Tap to Study Escapes)',
+      savedToast: 'Mat session logged',
+      deletedToast: 'Session deleted',
+      totalSessions: (count) => `${count} session${count === 1 ? '' : 's'}`,
+    },
+    focus2D: {
+      title: '2D Mat-Side Flowchart',
+      backTo3D: 'Back to 3D',
+      pickNodeHint: 'Tap any position or move from Search, Route, or 3D to view its 2D tree.',
+      incomingHeader: (count) => `Entries Into Here (${count})`,
+      outgoingHeader: (count) => `Next Transitions & Attacks (${count})`,
+      openDetails: 'Notes & Video',
+      activeChainTitle: (steps) => `Step-by-Step Chain (${steps} steps)`,
+      noIncoming: 'No direct entries under current filters.',
+      noOutgoing: 'Terminal finish or no outgoing transitions yet.',
+      saveChain: 'Save Flow',
     },
     update: {
       readyTitle: 'New version available',
@@ -311,11 +457,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     legendCard: {
       title: '3D Node Legend',
+      heatmapTitle: 'Mastery Heatmap',
       subtitle: 'Tap any type to toggle visibility',
+      heatmapSubtitle: 'Nodes colored by your personal proficiency',
       aGameRingTitle: 'Gold Halo Ring',
       aGameRingDesc: 'Moves marked as part of your personal A-Game.',
       linksTitle: 'Flow Link Colors',
       tapToToggle: 'Tap to filter',
+      colorByType: 'Node Type',
+      colorByMastery: 'Mastery',
     },
     toast: {
       addedAndLinked: (name) => `Added & linked "${name}"`,
@@ -646,6 +796,77 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       settingsAria: 'Einstellungen und Backup',
       languageAria: 'Sprache wechseln',
       legend: 'Legende',
+      heatmap: 'Heatmap',
+      byType: 'Nach Typ',
+      sequences: 'Flows',
+      matLog: 'Log',
+      view2D: '2D',
+      view3D: '3D',
+      ibjjfPill: 'Regeln:',
+    },
+    ruleset: {
+      title: 'IBJJF-Gürtel-Regelwerk',
+      hint: 'Blendet Techniken aus, die auf der gewählten IBJJF-Wettkampfstufe verboten sind.',
+      all: 'Alle / Sub-Only',
+      white: 'IBJJF Weiß',
+      blue: 'IBJJF Blau',
+      purple: 'IBJJF Lila',
+      brown: 'IBJJF Braun',
+      black: 'IBJJF Schwarz',
+    },
+    sequences: {
+      title: 'Gespeicherte Gameplans & Flows',
+      subtitle: 'Speichere deine Wettkampf-Ketten und spiele sie Schritt für Schritt in 3D oder 2D ab.',
+      newBtn: 'Neuer Flow',
+      empty: 'Noch keine Flows gespeichert. Erstelle unten einen oder speichere direkt aus dem Routenfinder!',
+      templatesTitle: 'Starter-Vorlagen (Abspielen oder übernehmen)',
+      play3D: 'In 3D zeigen',
+      play2D: '2D-Ansicht',
+      deleteBtn: 'Löschen',
+      saveFromRoute: 'Flow speichern',
+      namePlaceholder: 'Name (z. B. Mein Wettkampf Half-Guard A-Game)',
+      descPlaceholder: 'Kurze taktische Notiz (optional)',
+      stepsLabel: 'Sequenz-Schritte (in Reihenfolge)',
+      addStepPlaceholder: 'Position oder Technik suchen & anfügen...',
+      saveBtn: 'Gameplan speichern',
+      cancel: 'Abbrechen',
+      savedToast: (name) => `Flow „${name}“ gespeichert`,
+      deletedToast: 'Gameplan gelöscht',
+      stepCount: (count) => `${count} Schritte`,
+      playingBanner: (name) => `Flow: ${name}`,
+    },
+    sessions: {
+      title: 'Trainings- & Matten-Log',
+      subtitle: 'Halte fest, was du gedrillt, im Sparring getroffen oder worin du gefangen warst.',
+      logNewBtn: 'Training loggen',
+      empty: 'Noch keine Einheiten eingetragen. Logge dein nächstes Training oder Open Mat!',
+      dateLabel: 'Datum',
+      titlePlaceholder: 'Titel (z. B. Dienstag No-Gi Open Mat)',
+      notesPlaceholder: 'Wichtige Erkenntnisse, Coach-Tipps, Sparring-Eindrücke...',
+      drilledLabel: 'Im Training gedrillt',
+      hitLabel: 'Im Sparring getroffen',
+      caughtLabel: 'Gefangen / Festgesteckt in',
+      addMovePlaceholder: 'Technik oder Position zum Taggen suchen...',
+      saveSessionBtn: 'Einheit speichern',
+      cancel: 'Abbrechen',
+      viewEscapes: 'Befreiungen →',
+      jumpToNode: 'Öffnen',
+      recentWeakSpots: 'Aktuelle Baustellen (Tippen für Befreiungen)',
+      savedToast: 'Trainingseinheit gespeichert',
+      deletedToast: 'Einheit gelöscht',
+      totalSessions: (count) => `${count} ${count === 1 ? 'Einheit' : 'Einheiten'}`,
+    },
+    focus2D: {
+      title: '2D-Matten-Flowchart',
+      backTo3D: 'Zurück zu 3D',
+      pickNodeHint: 'Wähle eine Position über Suche, Route oder 3D aus, um den 2D-Baum anzuzeigen.',
+      incomingHeader: (count) => `Einstiege hierher (${count})`,
+      outgoingHeader: (count) => `Nächste Übergänge & Angriffe (${count})`,
+      openDetails: 'Notizen & Video',
+      activeChainTitle: (steps) => `Schritt-für-Schritt-Kette (${steps} Schritte)`,
+      noIncoming: 'Keine direkten Einstiege unter den aktuellen Filtern.',
+      noOutgoing: 'Abschlussgriff oder noch keine ausgehenden Übergänge.',
+      saveChain: 'Flow speichern',
     },
     update: {
       readyTitle: 'Neue Version verfügbar',
@@ -660,11 +881,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     legendCard: {
       title: '3D-Knoten-Legende',
+      heatmapTitle: 'Mastery-Heatmap',
       subtitle: 'Tippe auf einen Typ zum Ein-/Ausblenden',
+      heatmapSubtitle: 'Knoten nach deinem persönlichen Level eingefärbt',
       aGameRingTitle: 'Goldener Ring',
       aGameRingDesc: 'Techniken, die als dein persönliches A-Game markiert sind.',
       linksTitle: 'Farben der Übergänge',
       tapToToggle: 'Tippen zum Filtern',
+      colorByType: 'Knotentyp',
+      colorByMastery: 'Level',
     },
     toast: {
       addedAndLinked: (name) => `"${name}" hinzugefügt & verknüpft`,
