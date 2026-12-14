@@ -3,7 +3,9 @@ import {
   Compass,
   Dices,
   Filter,
+  Info,
   Plus,
+  RefreshCw,
   Route,
   Search,
   Settings,
@@ -15,6 +17,7 @@ import {
 import { DrillModal } from './components/DrillModal';
 import { FilterSheet } from './components/FilterSheet';
 import { Graph3D, Graph3DHandle } from './components/Graph3D';
+import { LegendOverlay } from './components/LegendOverlay';
 import { LinkExistingModal } from './components/LinkExistingModal';
 import { MediaViewerModal } from './components/MediaViewerModal';
 import { NodeEditorModal } from './components/NodeEditorModal';
@@ -38,6 +41,7 @@ import {
   saveEdge,
   saveNode,
 } from './db/database';
+import { usePwaUpdater } from './hooks/usePwaUpdater';
 import { useI18n } from './i18n/I18nContext';
 import {
   BjjEdge,
@@ -56,7 +60,14 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export function App() {
-  const { lang, toggleLang, t, getNodeDisplayName } = useI18n();
+  const { lang, supportedLanguages, cycleLang, t, getNodeDisplayName } = useI18n();
+  const {
+    needRefresh,
+    checking: checkingUpdate,
+    applyUpdate,
+    checkNow,
+    dismissUpdate,
+  } = usePwaUpdater();
   const graphRef = useRef<Graph3DHandle | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -83,6 +94,7 @@ export function App() {
   // Modals & sheets
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   const [pathOpen, setPathOpen] = useState(false);
   const [drillOpen, setDrillOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -155,6 +167,7 @@ export function App() {
     if (nodeId) {
       setFocusMode(true);
       setPathOpen(false);
+      setLegendOpen(false);
       setHighlightedPath(null);
       setTimeout(() => graphRef.current?.focusNode(nodeId, 82), 30);
     }
@@ -313,16 +326,21 @@ export function App() {
             <span className="truncate">{t.app.searchPlaceholder}</span>
           </button>
 
-          {/* Instant EN / DE Language Switch */}
+          {/* Instant Multi-Language Switcher */}
           <button
-            onClick={toggleLang}
+            onClick={cycleLang}
             className="px-2.5 py-2 rounded-xl bg-[#131820]/90 backdrop-blur-md border border-[#242D3B] hover:border-[#D4AF37]/70 text-[11px] font-bold tracking-wider shrink-0 flex items-center gap-1 transition"
             aria-label={t.app.languageAria}
             title={t.app.languageAria}
           >
-            <span className={lang === 'en' ? 'text-[#D4AF37]' : 'text-[#6B7688]'}>EN</span>
-            <span className="text-[#3A4557]">/</span>
-            <span className={lang === 'de' ? 'text-[#D4AF37]' : 'text-[#6B7688]'}>DE</span>
+            {supportedLanguages.map((pack, idx) => (
+              <span key={pack.code} className="inline-flex items-center gap-1">
+                {idx > 0 && <span className="text-[#3A4557]">/</span>}
+                <span className={lang === pack.code ? 'text-[#D4AF37]' : 'text-[#6B7688]'}>
+                  {pack.shortCode}
+                </span>
+              </span>
+            ))}
           </button>
 
           <button
@@ -421,7 +439,53 @@ export function App() {
             </div>
           </div>
         )}
+
+        {/* PWA Instant Update Banner */}
+        {needRefresh && (
+          <div className="flex justify-center pointer-events-auto">
+            <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-[#18212F]/96 backdrop-blur-xl border border-[#D4AF37]/75 shadow-2xl max-w-md">
+              <RefreshCw className="w-4 h-4 text-[#D4AF37] shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#EDEBE6] leading-tight">
+                  {t.update.readyTitle}
+                </div>
+                <div className="text-[10px] text-[#9AA5B4] truncate">{t.update.readyDesc}</div>
+              </div>
+              <button
+                onClick={applyUpdate}
+                className="px-2.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#0C0F14] text-[11px] font-bold shrink-0"
+              >
+                {t.update.refreshBtn}
+              </button>
+              <button
+                onClick={dismissUpdate}
+                className="p-1 text-[#8B95A5] hover:text-[#EDEBE6] shrink-0"
+                aria-label={t.update.laterBtn}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* FLOATING INTERACTIVE 3D NODE LEGEND */}
+      {!selectedNode && !pathOpen && (
+        <LegendOverlay
+          open={legendOpen}
+          allTypes={allTypes}
+          disabledTypes={filters.disabledTypes}
+          onToggleType={(typeId) =>
+            setFilters((f) => ({
+              ...f,
+              disabledTypes: f.disabledTypes.includes(typeId)
+                ? f.disabledTypes.filter((id) => id !== typeId)
+                : [...f.disabledTypes, typeId],
+            }))
+          }
+          onClose={() => setLegendOpen(false)}
+        />
+      )}
 
       {/* BOTTOM FLOATING DOCK & FAB */}
       {!selectedNode && !pathOpen && (
@@ -449,6 +513,20 @@ export function App() {
             >
               <Dices className="w-4 h-4 text-[#38B2AC]" />
               <span>{t.app.drill}</span>
+            </button>
+
+            <button
+              onClick={() => setLegendOpen((v) => !v)}
+              className={`px-2.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 transition ${
+                legendOpen
+                  ? 'bg-[#1D2636] text-[#EDEBE6]'
+                  : 'text-[#D5DAE2] hover:bg-[#1D2532]'
+              }`}
+              title={t.legendCard.title}
+              aria-label={t.legendCard.title}
+            >
+              <Info className="w-4 h-4 text-[#3B82F6]" />
+              <span className="hidden xs:inline sm:inline">{t.app.legend}</span>
             </button>
 
             <button
@@ -599,6 +677,8 @@ export function App() {
           await installPrompt.prompt();
           setInstallPrompt(null);
         }}
+        checkingUpdate={checkingUpdate}
+        onCheckAppUpdate={checkNow}
         onExportFull={handleExportFull}
         onExportAGame={handleExportAGame}
         onImportJson={handleImportJson}

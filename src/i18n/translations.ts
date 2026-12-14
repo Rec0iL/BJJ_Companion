@@ -23,6 +23,26 @@ export interface Translations {
     addNewNode: string;
     settingsAria: string;
     languageAria: string;
+    legend: string;
+  };
+  update: {
+    readyTitle: string;
+    readyDesc: string;
+    refreshBtn: string;
+    laterBtn: string;
+    checkBtn: string;
+    checkingBtn: string;
+    upToDate: string;
+    offlineMsg: string;
+    updateFound: string;
+  };
+  legendCard: {
+    title: string;
+    subtitle: string;
+    aGameRingTitle: string;
+    aGameRingDesc: string;
+    linksTitle: string;
+    tapToToggle: string;
   };
   toast: {
     addedAndLinked: (name: string) => string;
@@ -245,7 +265,7 @@ export interface Translations {
     openYouTube: string;
   };
   taxonomy: {
-    nodeTypes: Record<string, { label: string; shortLabel: string }>;
+    nodeTypes: Record<string, { label: string; shortLabel: string; description: string }>;
     linkTypes: Record<LinkType, { label: string; shortLabel: string }>;
     proficiency: Record<Proficiency, string>;
     perspective: Record<Perspective, { label: string; badge: string }>;
@@ -276,6 +296,26 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       addNewNode: 'Add new node',
       settingsAria: 'Settings and backup',
       languageAria: 'Switch language',
+      legend: 'Legend',
+    },
+    update: {
+      readyTitle: 'New version available',
+      readyDesc: 'Tap to reload and apply the latest MATGRAPH update.',
+      refreshBtn: 'Refresh',
+      laterBtn: 'Later',
+      checkBtn: 'Check for App Updates',
+      checkingBtn: 'Checking...',
+      upToDate: 'App is already up to date.',
+      offlineMsg: 'You are offline — connect to check for updates.',
+      updateFound: 'Update found! Tap Refresh in the banner to apply.',
+    },
+    legendCard: {
+      title: '3D Node Legend',
+      subtitle: 'Tap any type to toggle visibility',
+      aGameRingTitle: 'Gold Halo Ring',
+      aGameRingDesc: 'Moves marked as part of your personal A-Game.',
+      linksTitle: 'Flow Link Colors',
+      tapToToggle: 'Tap to filter',
     },
     toast: {
       addedAndLinked: (name) => `Added & linked "${name}"`,
@@ -502,14 +542,46 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     taxonomy: {
       nodeTypes: {
-        position: { label: 'Position / Pin', shortLabel: 'Position' },
-        guard: { label: 'Guard', shortLabel: 'Guard' },
-        control: { label: 'Control / Entanglement', shortLabel: 'Control' },
-        takedown: { label: 'Takedown / Entry', shortLabel: 'Takedown' },
-        pass: { label: 'Guard Pass', shortLabel: 'Pass' },
-        sweep: { label: 'Sweep / Reversal', shortLabel: 'Sweep' },
-        escape: { label: 'Escape / Recovery', shortLabel: 'Escape' },
-        submission: { label: 'Submission', shortLabel: 'Sub' },
+        position: {
+          label: 'Position / Pin',
+          shortLabel: 'Position',
+          description: 'Core positional hubs & pins (Mount, Back, Side Control, Standing).',
+        },
+        guard: {
+          label: 'Guard',
+          shortLabel: 'Guard',
+          description: 'Bottom leg-frame systems (Closed, Half, DLR, SLX, Butterfly, K-Guard).',
+        },
+        control: {
+          label: 'Control / Entanglement',
+          shortLabel: 'Control',
+          description: 'Specialized control hubs (Saddle/411, Front Headlock, Kimura Trap, HQ).',
+        },
+        takedown: {
+          label: 'Takedown / Entry',
+          shortLabel: 'Takedown',
+          description: 'Standing entries, wrestling shots, judo throws & guard pulls.',
+        },
+        pass: {
+          label: 'Guard Pass',
+          shortLabel: 'Pass',
+          description: 'Techniques to clear the opponent’s legs into dominant top pins.',
+        },
+        sweep: {
+          label: 'Sweep / Reversal',
+          shortLabel: 'Sweep',
+          description: 'Off-balances & reversals transitioning from bottom to top.',
+        },
+        escape: {
+          label: 'Escape / Recovery',
+          shortLabel: 'Escape',
+          description: 'Pin escapes, submission defenses & guard retention recoveries.',
+        },
+        submission: {
+          label: 'Submission',
+          shortLabel: 'Sub',
+          description: 'Terminal finishes: chokes, arm/shoulder locks, leg locks & slicers.',
+        },
       },
       linkTypes: {
         transition: { label: 'Transition / Attack', shortLabel: 'Transition' },
@@ -573,6 +645,26 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       addNewNode: 'Neuen Knoten hinzufügen',
       settingsAria: 'Einstellungen und Backup',
       languageAria: 'Sprache wechseln',
+      legend: 'Legende',
+    },
+    update: {
+      readyTitle: 'Neue Version verfügbar',
+      readyDesc: 'Tippe zum Neuladen, um das neueste MATGRAPH-Update zu aktivieren.',
+      refreshBtn: 'Aktualisieren',
+      laterBtn: 'Später',
+      checkBtn: 'Nach App-Updates suchen',
+      checkingBtn: 'Prüfe...',
+      upToDate: 'Die App ist bereits auf dem neuesten Stand.',
+      offlineMsg: 'Du bist offline – verbinde dich, um nach Updates zu suchen.',
+      updateFound: 'Update gefunden! Tippe oben auf „Aktualisieren“.',
+    },
+    legendCard: {
+      title: '3D-Knoten-Legende',
+      subtitle: 'Tippe auf einen Typ zum Ein-/Ausblenden',
+      aGameRingTitle: 'Goldener Ring',
+      aGameRingDesc: 'Techniken, die als dein persönliches A-Game markiert sind.',
+      linksTitle: 'Farben der Übergänge',
+      tapToToggle: 'Tippen zum Filtern',
     },
     toast: {
       addedAndLinked: (name) => `"${name}" hinzugefügt & verknüpft`,
@@ -799,14 +891,46 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     taxonomy: {
       nodeTypes: {
-        position: { label: 'Position / Pin', shortLabel: 'Position' },
-        guard: { label: 'Guard', shortLabel: 'Guard' },
-        control: { label: 'Kontrolle / Verhakung', shortLabel: 'Kontrolle' },
-        takedown: { label: 'Wurf / Takedown', shortLabel: 'Takedown' },
-        pass: { label: 'Guard Pass', shortLabel: 'Pass' },
-        sweep: { label: 'Sweep / Umkehrung', shortLabel: 'Sweep' },
-        escape: { label: 'Befreiung / Recovery', shortLabel: 'Befreiung' },
-        submission: { label: 'Submission / Aufgabe', shortLabel: 'Sub' },
+        position: {
+          label: 'Position / Pin',
+          shortLabel: 'Position',
+          description: 'Hauptpositionen & Pins (Mount, Rücken, Seitenkontrolle, Stand).',
+        },
+        guard: {
+          label: 'Guard',
+          shortLabel: 'Guard',
+          description: 'Unterlagen mit Bein-Kontrolle (Closed, Half, DLR, SLX, Butterfly).',
+        },
+        control: {
+          label: 'Kontrolle / Verhakung',
+          shortLabel: 'Kontrolle',
+          description: 'Spezial-Kontrollen (Saddle/411, Front Headlock, Kimura Trap, HQ).',
+        },
+        takedown: {
+          label: 'Wurf / Takedown',
+          shortLabel: 'Takedown',
+          description: 'Stand-Einstiege, Ringer-Takedowns, Judo-Würfe & Guard Pulls.',
+        },
+        pass: {
+          label: 'Guard Pass',
+          shortLabel: 'Pass',
+          description: 'Techniken, um die Beine des Gegners in Top-Pins zu passieren.',
+        },
+        sweep: {
+          label: 'Sweep / Umkehrung',
+          shortLabel: 'Sweep',
+          description: 'Gleichgewichtsbrüche & Umkehrungen von Unten nach Oben.',
+        },
+        escape: {
+          label: 'Befreiung / Recovery',
+          shortLabel: 'Befreiung',
+          description: 'Pin-Befreiungen, Submission-Abwehr & Guard Retention.',
+        },
+        submission: {
+          label: 'Submission / Aufgabe',
+          shortLabel: 'Sub',
+          description: 'Aufgabegriffe: Würger, Arm-/Schulterhebel, Beinhebel & Slicer.',
+        },
       },
       linkTypes: {
         transition: { label: 'Übergang / Angriff', shortLabel: 'Übergang' },

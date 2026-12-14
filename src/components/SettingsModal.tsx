@@ -25,6 +25,8 @@ interface SettingsModalProps {
   customTypes: NodeTypeConfig[];
   canInstallPwa: boolean;
   onTriggerInstallPwa: () => void;
+  checkingUpdate: boolean;
+  onCheckAppUpdate: () => Promise<'updating' | 'up-to-date' | 'offline'>;
   onExportFull: () => void;
   onExportAGame: () => void;
   onImportJson: (bundle: ExportBundle, mode: 'merge' | 'replace') => Promise<void>;
@@ -45,6 +47,8 @@ export function SettingsModal({
   customTypes,
   canInstallPwa,
   onTriggerInstallPwa,
+  checkingUpdate,
+  onCheckAppUpdate,
   onExportFull,
   onExportAGame,
   onImportJson,
@@ -55,7 +59,7 @@ export function SettingsModal({
   onResetAll,
   onClose,
 }: SettingsModalProps) {
-  const { lang, setLang, t, getShapeLabel } = useI18n();
+  const { lang, setLang, supportedLanguages, t, getShapeLabel } = useI18n();
 
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -130,27 +134,20 @@ export function SettingsModal({
                   {t.settings.languageSection}
                 </span>
               </div>
-              <div className="grid grid-cols-2 p-0.5 rounded-lg bg-[#131820] border border-[#273142]">
-                <button
-                  onClick={() => setLang('en')}
-                  className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
-                    lang === 'en'
-                      ? 'bg-[#D4AF37] text-[#0C0F14]'
-                      : 'text-[#8B95A5] hover:text-[#EDEBE6]'
-                  }`}
-                >
-                  English
-                </button>
-                <button
-                  onClick={() => setLang('de')}
-                  className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
-                    lang === 'de'
-                      ? 'bg-[#D4AF37] text-[#0C0F14]'
-                      : 'text-[#8B95A5] hover:text-[#EDEBE6]'
-                  }`}
-                >
-                  Deutsch
-                </button>
+              <div className="flex flex-wrap gap-1 p-0.5 rounded-lg bg-[#131820] border border-[#273142]">
+                {supportedLanguages.map((pack) => (
+                  <button
+                    key={pack.code}
+                    onClick={() => setLang(pack.code)}
+                    className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                      lang === pack.code
+                        ? 'bg-[#D4AF37] text-[#0C0F14]'
+                        : 'text-[#8B95A5] hover:text-[#EDEBE6]'
+                    }`}
+                  >
+                    {pack.nativeName}
+                  </button>
+                ))}
               </div>
             </div>
             <p className="text-[11px] text-[#8B95A5]">{t.settings.languageHint}</p>
@@ -194,6 +191,19 @@ export function SettingsModal({
               <strong className="text-[#EDEBE6]">{t.settings.installAndroidLabel}</strong>{' '}
               {t.settings.installAndroidText} {t.settings.installOfflineNote}
             </p>
+            <button
+              disabled={checkingUpdate}
+              onClick={async () => {
+                const res = await onCheckAppUpdate();
+                if (res === 'offline') setStatusMsg(t.update.offlineMsg);
+                else if (res === 'updating') setStatusMsg(t.update.updateFound);
+                else setStatusMsg(t.update.upToDate);
+              }}
+              className="w-full mt-1 py-2 rounded-lg bg-[#161E2B] border border-[#2A374C] text-xs font-medium text-[#EDEBE6] flex items-center justify-center gap-1.5 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#D4AF37] ${checkingUpdate ? 'animate-spin' : ''}`} />
+              {checkingUpdate ? t.update.checkingBtn : t.update.checkBtn}
+            </button>
           </div>
 
           {/* Backup & Sharing */}

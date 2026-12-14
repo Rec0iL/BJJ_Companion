@@ -13,12 +13,9 @@ interface SearchModalProps {
   onClose: () => void;
 }
 
-const QUICK_CHIPS_EN = ['411', 'SLX', 'DLR', 'RNC', 'Kipping', 'Berimbolo', 'Kimura', 'Body Lock'];
-const QUICK_CHIPS_DE = ['411', 'SLX', 'Rücken', 'Dreieck', 'Fersenhebel', 'Kniehebel', 'Upa', 'Kimura'];
-
 export function SearchModal({ open, nodes, typeMap, onSelect, onClose }: SearchModalProps) {
   const {
-    lang,
+    activePack,
     t,
     getNodeDisplayName,
     getNodeDisplayAliases,
@@ -51,7 +48,7 @@ export function SearchModal({ open, nodes, typeMap, onSelect, onClose }: SearchM
 
   if (!open) return null;
 
-  const chips = lang === 'de' ? QUICK_CHIPS_DE : QUICK_CHIPS_EN;
+  const chips = activePack.quickSearchChips;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0C0F14]/95 backdrop-blur-md safe-top safe-bottom">

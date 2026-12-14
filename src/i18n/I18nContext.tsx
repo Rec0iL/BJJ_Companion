@@ -15,20 +15,10 @@ import {
   Perspective,
   Proficiency,
 } from '../types/graph';
-import { BJJ_NODE_DE } from './bjjDe';
-import { BJJ_DETAILS_DE_PART1, NodeDetailsDe } from './bjjDetailsDePart1';
-import { BJJ_DETAILS_DE_PART2 } from './bjjDetailsDePart2';
-import { BJJ_DETAILS_DE_PART3 } from './bjjDetailsDePart3';
-import { SEED_EDGE_DE } from './bjjEdgesDe';
-import { Language, TRANSLATIONS, Translations } from './translations';
+import { LANGUAGE_PACK_MAP, LanguagePack, SUPPORTED_LANGUAGES } from './registry';
+import { Language, Translations } from './translations';
 
 const STORAGE_KEY = 'matgraph-lang';
-
-const BJJ_DETAILS_DE: Record<string, NodeDetailsDe> = {
-  ...BJJ_DETAILS_DE_PART1,
-  ...BJJ_DETAILS_DE_PART2,
-  ...BJJ_DETAILS_DE_PART3,
-};
 
 const DEFAULT_DATASET_CACHE = buildDefaultDataset();
 
@@ -52,27 +42,44 @@ const DEFAULT_EDGE_ORIGINAL = new Map(
   ]),
 );
 
-const BJJ_EDGE_DE_BY_ID = new Map(
-  SEED_EDGE_DE.map(([source, target, label, condition], index) => [
-    `edge-${source}--${target}--${index}`,
-    { label, condition },
-  ]),
-);
+// Pre-index localized edge lookup maps per registered language pack
+const EDGE_OVERLAY_BY_LANG = new Map<
+  Language,
+  Map<string, { label: string; condition?: string }>
+>();
+for (const pack of SUPPORTED_LANGUAGES) {
+  if (pack.catalogOverlay?.edges) {
+    EDGE_OVERLAY_BY_LANG.set(
+      pack.code,
+      new Map(
+        pack.catalogOverlay.edges.map(([source, target, label, condition], index) => [
+          `edge-${source}--${target}--${index}`,
+          { label, condition },
+        ]),
+      ),
+    );
+  }
+}
 
 function detectInitialLanguage(): Language {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'en' || saved === 'de') return saved;
+    const saved = localStorage.getItem(STORAGE_KEY) as Language | null;
+    if (saved && LANGUAGE_PACK_MAP.has(saved)) return saved;
+
+    const browserPref = (navigator.language || '').slice(0, 2).toLowerCase() as Language;
+    if (LANGUAGE_PACK_MAP.has(browserPref)) return browserPref;
   } catch {
-    // Ignore storage access errors
+    // Ignore storage/navigator errors
   }
-  return 'en';
+  return SUPPORTED_LANGUAGES[0].code;
 }
 
 interface I18nContextValue {
   lang: Language;
+  activePack: LanguagePack;
+  supportedLanguages: LanguagePack[];
   setLang: (lang: Language) => void;
-  toggleLang: () => void;
+  cycleLang: () => void;
   t: Translations;
   getNodeDisplayName: (node: BjjNode) => string;
   getNodeDescription: (node: BjjNode) => string;
@@ -84,6 +91,7 @@ interface I18nContextValue {
   getEdgeCondition: (edge: BjjEdge) => string | undefined;
   getTypeLabel: (cfg: NodeTypeConfig | undefined, fallbackId: string) => string;
   getTypeShortLabel: (cfg: NodeTypeConfig | undefined, fallbackId: string) => string;
+  getTypeDescription: (cfg: NodeTypeConfig | undefined, fallbackId: string) => string;
   getLinkLabel: (lt: LinkType) => string;
   getLinkShortLabel: (lt: LinkType) => string;
   getProficiencyLabel: (p: Proficiency) => string;
@@ -98,6 +106,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Language>(detectInitialLanguage);
 
   const setLang = useCallback((next: Language) => {
+    if (!LANGUAGE_PACK_MAP.has(next)) return;
     setLangState(next);
     try {
       localStorage.setItem(STORAGE_KEY, next);
@@ -107,73 +116,74 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const toggleLang = useCallback(() => {
-    setLang(lang === 'en' ? 'de' : 'en');
+  const cycleLang = useCallback(() => {
+    const idx = SUPPORTED_LANGUAGES.findIndex((p) => p.code === lang);
+    const nextPack = SUPPORTED_LANGUAGES[(idx + 1) % SUPPORTED_LANGUAGES.length];
+    setLang(nextPack.code);
   }, [lang, setLang]);
 
   const value = useMemo<I18nContextValue>(() => {
-    const t = TRANSLATIONS[lang];
+    const activePack = LANGUAGE_PACK_MAP.get(lang) ?? SUPPORTED_LANGUAGES[0];
+    const t = activePack.translations;
+    const nodeOverlay = activePack.catalogOverlay?.nodes;
+    const detailsOverlay = activePack.catalogOverlay?.details;
+    const edgeOverlay = EDGE_OVERLAY_BY_LANG.get(activePack.code);
 
     const getNodeDisplayName = (node: BjjNode): string => {
-      if (lang === 'de') {
-        const de = BJJ_NODE_DE[node.id];
-        const orig = DEFAULT_NODE_ORIGINAL.get(node.id);
-        if (de && (!orig || node.name === orig.name)) {
-          return de.name;
-        }
+      const loc = nodeOverlay?.[node.id];
+      const orig = DEFAULT_NODE_ORIGINAL.get(node.id);
+      if (loc && (!orig || node.name === orig.name)) {
+        return loc.name;
       }
       return node.name;
     };
 
     const getNodeDescription = (node: BjjNode): string => {
-      if (lang === 'de') {
-        const de = BJJ_NODE_DE[node.id];
-        const orig = DEFAULT_NODE_ORIGINAL.get(node.id);
-        if (de && (!orig || node.description === orig.description)) {
-          return de.description;
-        }
+      const loc = nodeOverlay?.[node.id];
+      const orig = DEFAULT_NODE_ORIGINAL.get(node.id);
+      if (loc && (!orig || node.description === orig.description)) {
+        return loc.description;
       }
       return node.description;
     };
 
     const getNodeCues = (node: BjjNode): string[] => {
-      if (lang === 'de') {
-        const de = BJJ_DETAILS_DE[node.id];
-        const orig = DEFAULT_NODE_ORIGINAL.get(node.id);
-        if (de && (!orig || node.cues.join('\n') === orig.cuesKey)) {
-          return de.cues;
-        }
+      const loc = detailsOverlay?.[node.id];
+      const orig = DEFAULT_NODE_ORIGINAL.get(node.id);
+      if (loc && (!orig || node.cues.join('\n') === orig.cuesKey)) {
+        return loc.cues;
       }
       return node.cues;
     };
 
     const getNodeMistakes = (node: BjjNode): string[] => {
-      if (lang === 'de') {
-        const de = BJJ_DETAILS_DE[node.id];
-        const orig = DEFAULT_NODE_ORIGINAL.get(node.id);
-        if (de && (!orig || node.mistakes.join('\n') === orig.mistakesKey)) {
-          return de.mistakes;
-        }
+      const loc = detailsOverlay?.[node.id];
+      const orig = DEFAULT_NODE_ORIGINAL.get(node.id);
+      if (loc && (!orig || node.mistakes.join('\n') === orig.mistakesKey)) {
+        return loc.mistakes;
       }
       return node.mistakes;
     };
 
     const getNodeDisplayAliases = (node: BjjNode): string[] => {
-      if (lang === 'de') {
-        const de = BJJ_NODE_DE[node.id];
-        if (de?.aliases) {
-          const merged = new Set<string>([...de.aliases, ...node.aliases]);
-          merged.delete(de.name);
-          return Array.from(merged);
-        }
+      const loc = nodeOverlay?.[node.id];
+      if (loc?.aliases) {
+        const merged = new Set<string>([...loc.aliases, ...node.aliases]);
+        merged.delete(loc.name);
+        return Array.from(merged);
       }
       return node.aliases;
     };
 
     const getNodeSearchAliases = (node: BjjNode): string[] => {
-      const de = BJJ_NODE_DE[node.id];
-      if (!de) return node.aliases;
-      const set = new Set<string>([...node.aliases, de.name, ...(de.aliases ?? [])]);
+      const set = new Set<string>(node.aliases);
+      for (const pack of SUPPORTED_LANGUAGES) {
+        const loc = pack.catalogOverlay?.nodes?.[node.id];
+        if (loc) {
+          set.add(loc.name);
+          loc.aliases?.forEach((a) => set.add(a));
+        }
+      }
       return Array.from(set);
     };
 
@@ -181,23 +191,19 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       t.taxonomy.linkTypes[lt]?.shortLabel ?? LINK_TYPE_META[lt].shortLabel;
 
     const getEdgeLabel = (edge: BjjEdge): string => {
-      if (lang === 'de') {
-        const de = BJJ_EDGE_DE_BY_ID.get(edge.id);
-        const orig = DEFAULT_EDGE_ORIGINAL.get(edge.id);
-        if (de && (!orig || (edge.label ?? '') === orig.label)) {
-          return de.label;
-        }
+      const loc = edgeOverlay?.get(edge.id);
+      const orig = DEFAULT_EDGE_ORIGINAL.get(edge.id);
+      if (loc && (!orig || (edge.label ?? '') === orig.label)) {
+        return loc.label;
       }
       return edge.label || getLinkShortLabel(edge.type);
     };
 
     const getEdgeCondition = (edge: BjjEdge): string | undefined => {
-      if (lang === 'de') {
-        const de = BJJ_EDGE_DE_BY_ID.get(edge.id);
-        const orig = DEFAULT_EDGE_ORIGINAL.get(edge.id);
-        if (de?.condition && (!orig || (edge.condition ?? '') === orig.condition)) {
-          return de.condition;
-        }
+      const loc = edgeOverlay?.get(edge.id);
+      const orig = DEFAULT_EDGE_ORIGINAL.get(edge.id);
+      if (loc?.condition && (!orig || (edge.condition ?? '') === orig.condition)) {
+        return loc.condition;
       }
       return edge.condition;
     };
@@ -210,6 +216,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     const getTypeShortLabel = (cfg: NodeTypeConfig | undefined, fallbackId: string): string => {
       if (cfg?.isCustom) return cfg.shortLabel;
       return t.taxonomy.nodeTypes[cfg?.id ?? fallbackId]?.shortLabel ?? cfg?.shortLabel ?? fallbackId;
+    };
+
+    const getTypeDescription = (cfg: NodeTypeConfig | undefined, fallbackId: string): string => {
+      if (cfg?.isCustom) return cfg.description;
+      return t.taxonomy.nodeTypes[cfg?.id ?? fallbackId]?.description ?? cfg?.description ?? '';
     };
 
     const getLinkLabel = (lt: LinkType): string =>
@@ -227,8 +238,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
     return {
       lang,
+      activePack,
+      supportedLanguages: SUPPORTED_LANGUAGES,
       setLang,
-      toggleLang,
+      cycleLang,
       t,
       getNodeDisplayName,
       getNodeDescription,
@@ -240,6 +253,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       getEdgeCondition,
       getTypeLabel,
       getTypeShortLabel,
+      getTypeDescription,
       getLinkLabel,
       getLinkShortLabel,
       getProficiencyLabel,
@@ -247,7 +261,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       getBeltLabel,
       getShapeLabel,
     };
-  }, [lang, setLang, toggleLang]);
+  }, [lang, setLang, cycleLang]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
